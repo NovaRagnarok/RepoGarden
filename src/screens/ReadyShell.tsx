@@ -70,7 +70,8 @@ export interface ReadyShellProps {
     creature: RepoCreature;
     offset: { offsetX: number; offsetY: number };
   }>) => void;
-  onOpenHelp?: () => void;
+  initialFocusId?: string | null;
+  onOpenHelp?: (id: string | null) => void;
   onOpenUsage?: () => void;
   onEditRoots?: () => void;
   onRescan?: () => void;
@@ -78,6 +79,7 @@ export interface ReadyShellProps {
   onQuit?: () => void;
   isRescanning?: boolean;
   rescanError?: string;
+  failedFolderCount?: number;
   scanProgress?: { done: number; total: number };
   scanProgressByRoot?: RootProgress[];
   /** When true, suppresses the Claude/Codex usage bar entirely (no credential
@@ -123,6 +125,7 @@ export const ReadyShell = ({
   onOpenWorkbench,
   onOpenFolder,
   onCreaturePlacementChange,
+  initialFocusId,
   onOpenHelp,
   onOpenUsage,
   onEditRoots,
@@ -131,6 +134,7 @@ export const ReadyShell = ({
   onQuit,
   isRescanning,
   rescanError,
+  failedFolderCount = 0,
   scanProgress,
   scanProgressByRoot,
   usageBarDisabled = true,
@@ -207,13 +211,13 @@ export const ReadyShell = ({
     (id: string) => rawCreatures.find((c) => c.id === id),
     [rawCreatures]
   );
-  const [focusIndex, setFocusIndex] = useState(0);
+  const [focusId, setFocusId] = useState(initialFocusId ?? undefined);
   // Sidebar selection: a literal "home" row sits above the creatures in every
   // wide ready view. When true, the cursor lives on that row — garden/shelf
   // render with no focus ring or overlay card, and the journal scopes to all
   // repos. When false, the cursor is on focusList[focusIndex] and that
   // creature drives every focus-dependent UI element.
-  const [homeSelected, setHomeSelected] = useState(false);
+  const [homeSelected, setHomeSelected] = useState(initialFocusId === null);
   // Garden-mode pagination. Only meaningful when displayView === "garden";
   // shelf and journal render the full creature list. [ / ] flip pages.
   const [gardenPageIndex, setGardenPageIndex] = useState(0);
@@ -233,14 +237,16 @@ export const ReadyShell = ({
   // they land scrolling events with `home` scoped to all repos.
   const [journalFocus, setJournalFocus] = useState<"pane" | "sidebar">("pane");
   const [githubFocusIndex, setGithubFocusIndex] = useState(0);
+  const lastView = useRef(initialFocusId === undefined ? undefined : view);
   useEffect(() => {
-    if (view === "journal") {
+    if (view === "journal" && lastView.current !== view) {
       setJournalFocus("pane");
       // Land on `home` so the timeline scopes to "all events" by default —
       // the user can drill into a single repo by switching pane focus
       // (Esc) and pressing ↓.
       setHomeSelected(true);
     }
+    lastView.current = view;
   }, [view]);
 
   // ---- view transition machinery --------------------------------------
@@ -310,7 +316,12 @@ export const ReadyShell = ({
   }, []);
   // ---------------------------------------------------------------------
 
-  const [filter, setFilter] = useState("");
+  const [filter, setFilterText] = useState("");
+  const setFilter = (next: string | ((current: string) => string)) => {
+    setFilterText(next);
+    setGardenPageIndex(0);
+    setFocusId(undefined);
+  };
   const [filterMode, setFilterMode] = useState(false);
   const [cardVisible, setCardVisible] = useState(true);
   const journalActive = view === "journal";
@@ -448,7 +459,6 @@ export const ReadyShell = ({
       if (key.escape) {
         setFilterMode(false);
         setFilter("");
-        setFocusIndex(0);
         return;
       }
       if (key.return) {
@@ -457,12 +467,10 @@ export const ReadyShell = ({
       }
       if (key.backspace || key.delete) {
         setFilter((current) => current.slice(0, -1));
-        setFocusIndex(0);
         return;
       }
       if (input && !key.ctrl && !key.meta && input.length === 1) {
         setFilter((current) => current + input);
-        setFocusIndex(0);
       }
       return;
     }
@@ -510,7 +518,7 @@ export const ReadyShell = ({
         return;
       }
       if (input === "?" && onOpenHelp) {
-        onOpenHelp();
+        onOpenHelp(focus?.id ?? null);
         return;
       }
       if (input === "p" && onEditRoots) {
@@ -554,7 +562,7 @@ export const ReadyShell = ({
         return;
       }
       if (input === "?" && onOpenHelp) {
-        onOpenHelp();
+        onOpenHelp(focus?.id ?? null);
         return;
       }
       if (input === "U" && onOpenUsage) {
@@ -715,7 +723,7 @@ export const ReadyShell = ({
       return;
     }
     if (input === "?" && onOpenHelp) {
-      onOpenHelp();
+      onOpenHelp(focus?.id ?? null);
       return;
     }
     if (input === "U" && onOpenUsage) {
@@ -759,14 +767,14 @@ export const ReadyShell = ({
     //   can step through awake's overflow without touching happy/etc.
     // Shelf/journal don't paginate.
     if (input === "[" && isGardenView && gardenPageCount > 1) {
-      setGardenPageIndex((p) => Math.max(0, p - 1));
-      setFocusIndex(0);
+      setGardenPageIndex(Math.max(0, safeGardenPageIndex - 1));
+      setFocusId(undefined);
       setHomeSelected(false);
       return;
     }
     if (input === "]" && isGardenView && gardenPageCount > 1) {
-      setGardenPageIndex((p) => Math.min(gardenPageCount - 1, p + 1));
-      setFocusIndex(0);
+      setGardenPageIndex(Math.min(gardenPageCount - 1, safeGardenPageIndex + 1));
+      setFocusId(undefined);
       setHomeSelected(false);
       return;
     }
@@ -826,14 +834,6 @@ export const ReadyShell = ({
     }
   });
 
-  // `focus` is derived after focusList exists — see further down. We still
-  // need a few things up here that DON'T depend on focusList:
-  // JournalView owns scope/search/kind/range filtering locally so the user can
-  // switch between focused and all-repo timelines without disk re-reads. Keep
-  // the poller dormant outside journal mode so its 5s disk reads do not force
-  // unrelated garden rerenders.
-  const shouldPollJournalEvents = view === "journal" || displayView === "journal";
-  const journalEvents = useEvents({ limit: 1_000, enabled: shouldPollJournalEvents });
   const gardenSidebarWidth = responsive.showSidebar
     ? Math.max(22, Math.min(32, Math.floor(columns * 0.22)))
     : 0;
@@ -946,6 +946,9 @@ export const ReadyShell = ({
   // When pagination is off, the whole creature list goes onto a single page
   // and the placer's graceful-degradation handles dense packing if the
   // canvas can't physically fit everyone without overlap.
+  const focusedVisibleIndex = visibleCreatures.findIndex((creature) => creature.id === focusId);
+  const pageWithFocus = focusedVisibleIndex >= 0
+    ? Math.floor(focusedVisibleIndex / gardenCapacity) : gardenPageIndex;
   const gardenPagination = useMemo(
     () =>
       resolveReadyPagination({
@@ -953,9 +956,9 @@ export const ReadyShell = ({
         isGardenView,
         paginate: gardenPaginate,
         capacity: gardenCapacity,
-        pageIndex: gardenPageIndex
+        pageIndex: pageWithFocus
       }),
-    [isGardenView, gardenPaginate, visibleCreatures, gardenCapacity, gardenPageIndex]
+    [isGardenView, gardenPaginate, visibleCreatures, gardenCapacity, pageWithFocus]
   );
   const gardenPageCount = gardenPagination.pageCount;
   const safeGardenPageIndex = gardenPagination.safePageIndex;
@@ -1008,10 +1011,6 @@ export const ReadyShell = ({
     return false;
   }, [isRoomsView, populatedVibes.length, gardenInnerWidth, gardenInnerHeight]);
 
-  // Reset page on filter change so an empty page can't strand the user.
-  useEffect(() => {
-    setGardenPageIndex(0);
-  }, [filter]);
   // Clamp pageIndex when page count shrinks (rescan, unhide).
   useEffect(() => {
     if (gardenPageIndex >= gardenPageCount) setGardenPageIndex(0);
@@ -1027,6 +1026,32 @@ export const ReadyShell = ({
     () => buildReadyFocusList(pagedVisibleCreatures, visibleHiddenCreatures),
     [pagedVisibleCreatures, visibleHiddenCreatures]
   );
+  const focusIndex = Math.max(0, focusList.findIndex((creature) => creature.id === focusId));
+  const setFocusIndex = useCallback((next: number | ((current: number) => number)) => {
+    setFocusId((current) => {
+      const currentIndex = Math.max(0, focusList.findIndex((creature) => creature.id === current));
+      const index = typeof next === "number" ? next : next(currentIndex);
+      return focusList[index]?.id;
+    });
+  }, [focusList]);
+  const focus = homeSelected ? undefined : focusList[focusIndex];
+
+  useLayoutEffect(() => {
+    if (focus && focus.id !== focusId) setFocusId(focus.id);
+  }, [focus, focusId]);
+
+  const shouldPollJournalEvents = view === "journal" || displayView === "journal";
+  const journalRepoId = shouldPollJournalEvents ? focus?.id : undefined;
+  const loadedEvents = useEvents({ limit: 1_000, enabled: shouldPollJournalEvents, repoId: journalRepoId });
+  const journalEvents = useMemo(() => {
+    if (!journalRepoId) return loadedEvents;
+    const ids = new Set([journalRepoId, ...(focus?.project?.aliases.map(({ id }) => id) ?? [])]);
+    // The journal view scopes by its sidebar ID. Keep source labels and
+    // payloads while associating legacy rows with that project in the view.
+    return loadedEvents.filter((event) => ids.has(event.repoId))
+      .map((event) => event.repoId === journalRepoId ? event : { ...event, repoId: journalRepoId });
+  }, [loadedEvents, journalRepoId, focus?.project]);
+
   const gardenFocusIndex = focusedGardenIndex({
     homeSelected,
     focusIndex,
@@ -1091,12 +1116,6 @@ export const ReadyShell = ({
     return { ...draftProps, creatures: safeCreatures };
   };
 
-  useEffect(() => {
-    if (focusIndex >= focusList.length && focusList.length > 0) {
-      setFocusIndex(focusList.length - 1);
-    }
-  }, [focusList.length, focusIndex]);
-
   // When a repo is unhidden via 'h', follow it to its new spot — including
   // jumping to whichever page contains it now.
   useEffect(() => {
@@ -1108,23 +1127,19 @@ export const ReadyShell = ({
       : null;
     if (gardenTarget) {
       setGardenPageIndex(gardenTarget.pageIndex);
-      setFocusIndex(gardenTarget.focusIndex);
+      setFocusId(id);
       setHomeSelected(false);
       followAfterUnhideRef.current = null;
       return;
     }
     const idx = focusList.findIndex((c) => c.id === id);
     if (idx >= 0) {
-      setFocusIndex(idx);
+      setFocusId(id);
       setHomeSelected(false);
     }
     followAfterUnhideRef.current = null;
   }, [focusList, gardenCapacity, isGardenView, visibleCreatures]);
 
-  // When "home" is selected, no creature is in focus — every focus-dependent
-  // UI element (focus ring, overlay card, detail card, status text, etc.)
-  // sees `focus` as undefined and gracefully renders an empty/calm state.
-  const focus = homeSelected ? undefined : focusList[focusIndex];
   // The vibe shown in rooms-compact fallback. Tracks the focused
   // creature's vibe so navigating to a creature of a different vibe
   // (e.g. via sidebar Up/Down) auto-switches which room is on screen.
@@ -1165,12 +1180,12 @@ export const ReadyShell = ({
 
   const handleGardenCreatureSelect = useCallback((index: number) => {
     setFocusIndex(index);
-  }, []);
+  }, [setFocusIndex]);
   const handleGardenFocusDelta = useCallback((delta: number) => {
     setFocusIndex((current) =>
       clampReadyFocusIndex(current + delta, focusList.length)
     );
-  }, [focusList.length]);
+  }, [focusList.length, setFocusIndex]);
   const handleGardenCreaturePlacementChange = useCallback(
     (changes: Array<{ creature: RepoCreature; offset: { offsetX: number; offsetY: number } }>) => {
       onCreaturePlacementChange?.(changes);
@@ -1398,6 +1413,7 @@ export const ReadyShell = ({
         columns,
         gardenSidebarWidth,
         focusList.length,
+        setFocusIndex,
         showOverlayCard,
         focus,
         gardenShelfTransitioning,
@@ -2076,6 +2092,11 @@ export const ReadyShell = ({
           />
         </Box>
       ) : null}
+      {failedFolderCount > 0 ? (
+        <Text dimColor color={theme.colors.mutedForeground} wrap="truncate-end">
+          {`${failedFolderCount} ${failedFolderCount === 1 ? "folder" : "folders"} couldn't be read · ? for details`}
+        </Text>
+      ) : null}
       {rescanError ? (
         <Box paddingTop={1}>
           <Banner variant="error" title="scan failed">
@@ -2196,7 +2217,7 @@ export const ReadyShell = ({
               events={journalEvents}
               width={gardenWidth}
               height={gardenHeight}
-              selectedRepoId={homeSelected ? undefined : focus?.scan.id}
+              selectedRepoId={journalRepoId}
               filter={filter}
               isActive={journalActive && !filterMode}
               paneFocused={journalFocus === "pane"}
@@ -2205,7 +2226,8 @@ export const ReadyShell = ({
                   setHomeSelected(true);
                   return;
                 }
-                const index = focusList.findIndex((creature) => creature.id === id);
+                const index = focusList.findIndex((creature) => creature.id === id ||
+                  creature.project?.aliases.some((alias) => alias.id === id));
                 if (index >= 0) {
                   setFocusIndex(index);
                   setHomeSelected(false);
@@ -2222,7 +2244,7 @@ export const ReadyShell = ({
             events={journalEvents}
             width={stackedWidth}
             height={gardenHeight}
-            selectedRepoId={homeSelected ? undefined : focus?.scan.id}
+            selectedRepoId={journalRepoId}
             filter={filter}
             isActive={journalActive && !filterMode}
             paneFocused={journalFocus === "pane"}
@@ -2231,7 +2253,8 @@ export const ReadyShell = ({
                 setHomeSelected(true);
                 return;
               }
-              const index = focusList.findIndex((creature) => creature.id === id);
+              const index = focusList.findIndex((creature) => creature.id === id ||
+                  creature.project?.aliases.some((alias) => alias.id === id));
               if (index >= 0) {
                 setFocusIndex(index);
                 setHomeSelected(false);

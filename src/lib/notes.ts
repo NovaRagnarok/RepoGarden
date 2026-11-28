@@ -9,10 +9,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { appendEvent } from "./events";
-import { loadMemory } from "./memory";
+import { loadCheckoutMemory, loadProjectHome, saveMemory, selectProjectNote } from "./memory";
+import type { ProjectHome } from "./scanner-types";
 
 const INDEX_VERSION = 1;
 const MAX_NOTE_NAME_LENGTH = 80;
@@ -36,7 +37,18 @@ export interface NoteIndex {
 export interface NotesState {
   index: NoteIndex;
   bodies: Record<string, string>;
+  project?: ProjectNoteSources;
 }
+
+interface ProjectNoteSources {
+  home: ProjectHome;
+  stores: Record<string, NotesState>;
+  targets: Record<string, { source: string; label: string; note: string; suffix: string }>;
+}
+
+const MEMORY_BLOCKER = "memory:blocker";
+const MEMORY_FUTURE = "memory:future";
+const projectedId = (source: string, note: string): string => JSON.stringify([source, note]);
 
 export type NoteSaveOutcome = "durable" | "partial" | "failed" | "no-op";
 
@@ -57,10 +69,18 @@ const notePath = (creatureId: string, noteId: string): string => {
   return join(notesDir(creatureId), `${noteId}.md`);
 };
 
-export const getNotePath = (creatureId: string, noteId: string): string =>
-  notePath(creatureId, noteId);
+export const getNotePath = (creatureId: string, noteId: string): string => {
+  const home = loadProjectHome(creatureId);
+  if (!home || isSafeNoteId(noteId)) return notePath(home?.home.id ?? creatureId, noteId);
+  const decoded: unknown = JSON.parse(noteId);
+  if (!Array.isArray(decoded) || decoded.length !== 2 ||
+      !home.aliases.some(({ id }) => id === decoded[0]) || typeof decoded[1] !== "string") {
+    throw new Error("unknown project note");
+  }
+  return notePath(decoded[0] as string, decoded[1]);
+};
 
-export const getNotesDir = (creatureId: string): string => notesDir(creatureId);
+export const getNotesDir = (creatureId: string): string => notesDir(loadProjectHome(creatureId)?.home.id ?? creatureId);
 
 const ensureDir = (path: string): void => {
   try {
@@ -107,13 +127,15 @@ const namesEqual = (a: string, b: string): boolean =>
 const uniqueNoteName = (
   state: NotesState,
   desired: string,
-  excludeId?: string
+  excludeId?: string,
+  reserved: string[] = []
 ): string => {
   const used = new Set(
     state.index.order
       .filter((id) => id !== excludeId)
       .map((id) => state.index.notes[id]?.name)
       .filter((name): name is string => typeof name === "string")
+      .concat(reserved)
       .map((name) => name.trim().toLowerCase())
   );
 
@@ -309,11 +331,14 @@ const buildUnsupportedIndexPlaceholder = (): MaterializedNote => ({
  * Build a notes state for a creature, migrating from legacy ProjectMemory
  * (currentBlocker / noteToFutureSelf) on first access.
  */
-export const loadNotes = (creatureId: string): NotesState => {
+const loadCheckoutNotes = (
+  creatureId: string,
+  { scratch = true, seedLegacy = true } = {}
+): NotesState => {
   const indexRead = readIndexFromDisk(creatureId);
 
   if (indexRead.kind !== "valid") {
-    const legacy = loadMemory(creatureId);
+    const legacy = seedLegacy ? loadCheckoutMemory(creatureId) : {};
     const recovered = recoverNoteBodies(creatureId);
     const seeded: MaterializedNote[] = [...recovered];
     const stamp = now();
@@ -341,7 +366,7 @@ export const loadNotes = (creatureId: string): NotesState => {
       });
     }
 
-    if (seeded.length === 0) {
+    if (seeded.length === 0 && scratch) {
       seeded.push(
         indexRead.kind === "unsupported"
           ? buildUnsupportedIndexPlaceholder()
@@ -351,11 +376,11 @@ export const loadNotes = (creatureId: string): NotesState => {
 
     const index: NoteIndex = {
       version: INDEX_VERSION,
-      active: seeded[0].meta.id,
+      active: seeded[0]?.meta.id ?? "",
       order: seeded.map((n) => n.meta.id),
       notes: Object.fromEntries(seeded.map((n) => [n.meta.id, n.meta])),
     };
-    if (indexRead.kind !== "unsupported") {
+    if (indexRead.kind !== "unsupported" && seeded.length > 0) {
       writeIndexToDisk(creatureId, index);
     }
     const bodies = Object.fromEntries(seeded.map((n) => [n.meta.id, n.body]));
@@ -378,7 +403,7 @@ export const loadNotes = (creatureId: string): NotesState => {
     }
   }
 
-  if (survivingOrder.length === 0) {
+  if (survivingOrder.length === 0 && scratch) {
     const fresh = buildFreshScratch(creatureId);
     survivingOrder.push(fresh.meta.id);
     survivingNotes[fresh.meta.id] = fresh.meta;
@@ -386,7 +411,7 @@ export const loadNotes = (creatureId: string): NotesState => {
   }
 
   const active =
-    existing.active && survivingNotes[existing.active] ? existing.active : survivingOrder[0];
+    existing.active && survivingNotes[existing.active] ? existing.active : survivingOrder[0] ?? "";
 
   const reconciled: NoteIndex = {
     version: INDEX_VERSION,
@@ -406,6 +431,100 @@ export const loadNotes = (creatureId: string): NotesState => {
   return { index: reconciled, bodies };
 };
 
+const loadProjectNoteSources = (home: ProjectHome): Record<string, NotesState> =>
+  Object.fromEntries(home.aliases.map(({ id }) => [
+    id, loadCheckoutNotes(id, { scratch: id === home.home.id, seedLegacy: false }),
+  ]));
+
+const projectNotes = (
+  home: ProjectHome,
+  stores: Record<string, NotesState>,
+  active?: string
+): NotesState => {
+  const targets: ProjectNoteSources["targets"] = {};
+  const notes: Record<string, NoteMeta> = {};
+  const bodies: Record<string, string> = {};
+  const order: string[] = [];
+  const checkoutNames = home.aliases.map(({ path }) => basename(path));
+  const counts = new Map<string, number>();
+  for (const name of checkoutNames) counts.set(name, (counts.get(name) ?? 0) + 1);
+  const labelOrdinals = new Map<string, number>();
+  for (const [position, { id }] of home.aliases.entries()) {
+    const store = stores[id];
+    if (!store) continue;
+    const label = checkoutNames[position];
+    const ordinal = (labelOrdinals.get(label) ?? 0) + 1;
+    labelOrdinals.set(label, ordinal);
+    const suffix = id === home.home.id ? ""
+      : ` (${label}${(counts.get(label) ?? 0) > 1 ? ` ${ordinal}` : ""})`;
+    const add = (meta: NoteMeta, body: string) => {
+      const key = projectedId(id, meta.id);
+      if (targets[key]) return;
+      targets[key] = { source: id, label, note: meta.id, suffix };
+      notes[key] = { ...meta, id: key, name: meta.name + suffix };
+      bodies[key] = body;
+      order.push(key);
+    };
+    for (const note of store.index.order) add(store.index.notes[note], store.bodies[note] ?? "");
+
+    // A standalone memory field remains in its original source file. Give
+    // the editor a row for it when there is no existing note to mirror.
+    const legacy = loadCheckoutMemory(id);
+    const addMemory = (noteId: string, name: string, body: string | undefined) => {
+      if (!body?.trim() || store.index.order.some((note) =>
+        namesEqual(store.index.notes[note].name, name))) return;
+      add({ id: noteId, name, createdAt: RECOVERED_NOTE_TIMESTAMP, updatedAt: RECOVERED_NOTE_TIMESTAMP }, body);
+    };
+    addMemory(MEMORY_BLOCKER, "blocker", legacy.currentBlocker);
+    addMemory(MEMORY_FUTURE, "note to future self", legacy.noteToFutureSelf);
+  }
+
+  const homeActive = projectedId(home.home.id, stores[home.home.id]?.index.active ?? "");
+  return {
+    index: { version: INDEX_VERSION, active: active && targets[active] ? active
+      : targets[homeActive] ? homeActive : order[0] ?? "", order, notes },
+    bodies,
+    project: { home, stores, targets },
+  };
+};
+
+export const loadNotes = (creatureId: string): NotesState => {
+  const home = loadProjectHome(creatureId);
+  return home ? projectNotes(home, loadProjectNoteSources(home), home.activeNote)
+    : loadCheckoutNotes(creatureId);
+};
+
+const replaceNoteSource = (
+  state: NotesState,
+  source: string,
+  checkout: NotesState,
+  active = state.index.active
+): NotesState => {
+  const { home, stores } = state.project!;
+  return projectNotes(home, { ...stores, [source]: checkout }, active);
+};
+
+const legacyMemoryField = (id: string): "currentBlocker" | "noteToFutureSelf" | undefined =>
+  id === MEMORY_BLOCKER ? "currentBlocker" : id === MEMORY_FUTURE ? "noteToFutureSelf" : undefined;
+
+const reservedMemoryNames = (state: NotesState, source: string): string[] =>
+  Object.entries(state.project?.targets ?? {}).flatMap(([key, target]) => {
+    if (target.source !== source || !legacyMemoryField(target.note)) return [];
+    return [state.index.notes[key].name.slice(0, state.index.notes[key].name.length - target.suffix.length)];
+  });
+
+const syncSourceBlocker = (
+  source: string,
+  before: NotesState,
+  after: NotesState,
+  repoName: string
+): boolean => {
+  const previous = deriveBlockerFromNotes(before);
+  const next = deriveBlockerFromNotes(after);
+  if (previous === next) return true;
+  return saveMemory(source, { ...loadCheckoutMemory(source), currentBlocker: next }, repoName);
+};
+
 export const saveNoteBody = (
   creatureId: string,
   state: NotesState,
@@ -413,6 +532,32 @@ export const saveNoteBody = (
   body: string,
   repoName = ""
 ): NoteSaveResult => {
+  if (state.project) {
+    const target = state.project.targets[noteId];
+    if (!target) return { outcome: "failed", state };
+    const { source, note } = target;
+    const checkout = state.project.stores[source];
+    const sourceName = repoName ? target.label : "";
+    const field = legacyMemoryField(note);
+    if (field) {
+      const memory = loadCheckoutMemory(source);
+      const next = normalizeBodyText(body);
+      if (memory[field] === next) return { outcome: "no-op", state };
+      if (!saveMemory(source, { ...memory, [field]: next || undefined }, sourceName)) {
+        return { outcome: "failed", state };
+      }
+      return { outcome: "durable", state: replaceNoteSource(state, source, checkout) };
+    }
+    const result = saveNoteBody(source, checkout, note, body);
+    if (result.outcome === "failed" || result.outcome === "no-op") return { outcome: result.outcome, state };
+    const updated = replaceNoteSource(state, source, result.state);
+    if (result.outcome === "partial") return { outcome: "partial", state: updated };
+    if (!syncSourceBlocker(source, checkout, result.state, sourceName)) {
+      return { outcome: "partial", state: updated };
+    }
+    if (sourceName) appendNoteEdit(source, sourceName, checkout, note, result.state.bodies[note]);
+    return { outcome: "durable", state: updated };
+  }
   if (!state.index.notes[noteId] || !isSafeNoteId(noteId)) {
     return { outcome: "failed", state };
   }
@@ -440,28 +585,24 @@ export const saveNoteBody = (
     };
   }
 
-  // Emit note-edited when content actually changed and a repoName is given.
-  if (repoName) {
-    const charsDelta = nextBody.length - oldBody.length;
-    if (nextBody !== oldBody) {
-      appendEvent({
-        ts: stamp,
-        repoId: creatureId,
-        repoName,
-        kind: "note-edited",
-        payload: {
-          noteId,
-          name: state.index.notes[noteId].name,
-          charsDelta,
-        },
-      });
-    }
-  }
+  if (repoName) appendNoteEdit(creatureId, repoName, state, noteId, nextBody);
 
   return {
     outcome: "durable",
     state: { index: nextIndex, bodies: { ...state.bodies, [noteId]: nextBody } },
   };
+};
+
+const appendNoteEdit = (
+  repoId: string, repoName: string, state: NotesState, noteId: string, nextBody: string
+): void => {
+  appendEvent({
+    ts: now(), repoId, repoName, kind: "note-edited",
+    payload: {
+      noteId, name: state.index.notes[noteId].name,
+      charsDelta: nextBody.length - normalizeBodyText(state.bodies[noteId] ?? "").length,
+    },
+  });
 };
 
 export const createNote = (
@@ -470,6 +611,18 @@ export const createNote = (
   name: string,
   repoName = ""
 ): { state: NotesState; id: string } => {
+  if (state.project) {
+    const { home, stores } = state.project;
+    const source = home.home.id;
+    const checkout = stores[source];
+    const desired = name.trim() ? name : `note ${checkout.index.order.length + 1}`;
+    const unique = uniqueNoteName(checkout, desired, undefined, reservedMemoryNames(state, source));
+    const result = createNote(source, checkout, unique, repoName);
+    if (result.state === stores[source]) return { state, id: state.index.active };
+    const id = projectedId(source, result.id);
+    selectProjectNote(creatureId, id);
+    return { id, state: replaceNoteSource(state, source, result.state, id) };
+  }
   if (readIndexFromDisk(creatureId).kind === "unsupported") {
     return { state, id: state.index.active };
   }
@@ -513,8 +666,31 @@ export const deleteNote = (
   creatureId: string,
   state: NotesState,
   noteId: string,
-  repoName = ""
+  repoName = "",
+  keepScratch = true
 ): NotesState => {
+  if (state.project) {
+    const target = state.project.targets[noteId];
+    if (!target) return state;
+    const { source, note } = target;
+    const { home, stores } = state.project;
+    const checkout = stores[source];
+    const sourceName = repoName ? target.label : "";
+    const field = legacyMemoryField(note);
+    let next = checkout;
+    if (field) {
+      if (!saveMemory(source, { ...loadCheckoutMemory(source), [field]: undefined }, sourceName)) return state;
+    } else {
+      next = deleteNote(source, checkout, note, sourceName, source === home.home.id);
+      if (next === checkout) return state;
+      syncSourceBlocker(source, checkout, next, sourceName);
+    }
+    const active = state.index.active === noteId
+      ? projectedId(source, next.index.active) : state.index.active;
+    const updated = replaceNoteSource(state, source, next, active);
+    selectProjectNote(creatureId, updated.index.active);
+    return updated;
+  }
   if (!state.index.notes[noteId] || !isSafeNoteId(noteId)) return state;
   if (readIndexFromDisk(creatureId).kind === "unsupported") return state;
 
@@ -528,7 +704,7 @@ export const deleteNote = (
 
   // Auto-create a fresh scratch when the user deletes the last note — the
   // editor never has a zero-note state (see notepad-editor-spec.md).
-  if (nextOrder.length === 0) {
+  if (nextOrder.length === 0 && keepScratch) {
     const fresh = buildFreshScratch(creatureId);
     if (!existsSync(notePath(creatureId, fresh.meta.id))) {
       return state;
@@ -545,7 +721,7 @@ export const deleteNote = (
   let nextActive = state.index.active;
   if (wasActive) {
     const removedAt = state.index.order.indexOf(noteId);
-    nextActive = nextOrder[Math.min(removedAt, nextOrder.length - 1)];
+    nextActive = nextOrder[Math.min(removedAt, nextOrder.length - 1)] ?? "";
   }
 
   const nextIndex: NoteIndex = {
@@ -581,6 +757,11 @@ export const setActive = (
   state: NotesState,
   noteId: string
 ): NotesState => {
+  if (state.project) {
+    if (!state.project.targets[noteId] || state.index.active === noteId ||
+        !selectProjectNote(creatureId, noteId)) return state;
+    return { ...state, index: { ...state.index, active: noteId } };
+  }
   if (!state.index.notes[noteId] || !isSafeNoteId(noteId) || state.index.active === noteId) return state;
   if (readIndexFromDisk(creatureId).kind === "unsupported") return state;
   const nextIndex: NoteIndex = { ...state.index, active: noteId };
@@ -599,6 +780,14 @@ export const setActive = (
  * empty, or when multiple notes happen to share the name (first match wins).
  */
 export const deriveBlockerFromNotes = (state: NotesState): string | undefined => {
+  if (state.project) {
+    // The Workbench mirrors through its project ID, which writes to home.
+    // The edit entry points mirror other checkouts directly to their sources.
+    const home = state.project.home.home.id;
+    const memoryBlocker = projectedId(home, MEMORY_BLOCKER);
+    return deriveBlockerFromNotes(state.project.stores[home]) ??
+      state.bodies[memoryBlocker]?.trim();
+  }
   for (const id of state.index.order) {
     const meta = state.index.notes[id];
     if (!meta) continue;
@@ -617,6 +806,21 @@ export const renameNote = (
   name: string,
   repoName = ""
 ): NotesState => {
+  if (state.project) {
+    const target = state.project.targets[noteId];
+    if (!target || legacyMemoryField(target.note)) return state;
+    const { source, note, suffix } = target;
+    const checkout = state.project.stores[source];
+    const sourceName = repoName ? target.label : "";
+    const trimmed = name.trim();
+    const actualName = suffix && trimmed.endsWith(suffix) ? trimmed.slice(0, -suffix.length) : trimmed;
+    if (!sanitizeNoteName(actualName, "")) return state;
+    const unique = uniqueNoteName(checkout, actualName, note, reservedMemoryNames(state, source));
+    const next = renameNote(source, checkout, note, unique, sourceName);
+    if (checkout === next) return state;
+    syncSourceBlocker(source, checkout, next, sourceName);
+    return replaceNoteSource(state, source, next);
+  }
   if (!state.index.notes[noteId] || !isSafeNoteId(noteId)) return state;
   if (readIndexFromDisk(creatureId).kind === "unsupported") return state;
   const trimmed = sanitizeNoteName(name, "");

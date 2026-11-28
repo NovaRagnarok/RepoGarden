@@ -396,3 +396,59 @@ test("small terminal (80×24): ReadyShell renders without throwing and keeps chr
     harness.unmount();
   }
 });
+
+test("project checkout focus follows a project across member additions, removals, and reordered pages", async () => {
+  const [alpha, fixture] = ROSTER;
+  const id = "project-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  const identity = { id, label: fixture.scan.name, key: "example.test/team/project" };
+  const main = { ...fixture.scan, project: identity };
+  const linked = { ...fixture.scan, id: "linked-checkout", path: "/fixture/linked", project: identity };
+  const memberCreature = (members: typeof main[], liveliest = main): RepoCreature => ({
+    ...fixture, id, scan: liveliest,
+    project: {
+      identity, home: main, availableHome: main, liveliest, members, aliases: [main, linked],
+    },
+  });
+  const seen: Array<string | null> = [];
+  const opened: RepoCreature[] = [];
+  const shell = (creatures: RepoCreature[]) => (
+    <ReadyShell
+      creatures={creatures}
+      onOpenHelp={(id) => seen.push(id)}
+      onOpenWorkbench={(creature) => opened.push(creature)}
+      usageBarDisabled
+    />
+  );
+  const harness = renderScreen(shell([alpha, memberCreature([main])]), SMALL);
+  try {
+    await mountedFrame(harness);
+    harness.press("down");
+    await waitFor(() => harness.lastFrame().includes(fixture.scan.name));
+    harness.press("?");
+    await waitFor(() => seen.length === 1);
+    assert.equal(seen[0], id);
+
+    const others = Array.from({ length: 25 }, (_, index) => ({
+      ...alpha, id: `other-project-${index}`, scan: { ...alpha.scan, name: `other ${index}` },
+    }));
+    harness.rerender(shell([alpha, ...others, memberCreature([main, linked], linked)]));
+    await waitFor(() => /page [2-9][0-9]*\//.test(harness.lastFrame()), {
+      onTimeout: () => harness.lastFrame(),
+    });
+    harness.press("?");
+    await waitFor(() => seen.length === 2);
+    assert.equal(seen[1], id);
+    harness.press("enter");
+    await waitFor(() => opened.length === 1);
+    assert.equal(opened[0].project?.liveliest.path, linked.path);
+
+    harness.rerender(shell([memberCreature([main]), alpha]));
+    await waitFor(() => !/page [2-9][0-9]*\//.test(harness.lastFrame()));
+    harness.press("enter");
+    await waitFor(() => opened.length === 2);
+    assert.equal(opened[1].id, id);
+    assert.deepEqual(opened[1].project?.members.map(({ path }) => path), [main.path]);
+  } finally {
+    harness.unmount();
+  }
+});

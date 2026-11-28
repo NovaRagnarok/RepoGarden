@@ -7,6 +7,10 @@ import {
   type InkHarness,
 } from "./helpers/ink-harness";
 
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -123,5 +127,53 @@ test("production coordinator replaces stale screens and handles wrapped terminal
     );
   } finally {
     harness.unmount();
+  }
+});
+
+test("completed subtree inventory gives one warning line and masks details in Help", async () => {
+  const root = mkdtempSync(join(tmpdir(), "repogarden-help-"));
+  const one = join(root, "one");
+  const two = join(root, "two");
+  const clone = join(root, "clone");
+  const blocked = join(root, "private-folder");
+  for (const path of [one, two, clone, blocked]) mkdirSync(path);
+  for (const path of [one, two, clone]) {
+    execFileSync("git", ["init", "--quiet", "--initial-branch=main"], { cwd: path });
+  }
+  execFileSync("git", ["remote", "add", "origin", "https://git.example.test/team/one.git"], { cwd: one });
+  execFileSync("git", ["remote", "add", "origin", "git@git.example.test:team/one"], { cwd: clone });
+  const harness = renderInk(
+    <Root
+      initialConfig={{ ...FIXTURE_CONFIG, scanRoots: [root] }}
+      appRuntime={{
+        ...FIXTURE_RUNTIME,
+        scanFileSystem: {
+          readDirectory: (path) => {
+            if (path === blocked) throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+            return readdirSync(path);
+          },
+        },
+      }}
+    />,
+    { columns: 80, rows: 24 }
+  );
+  const warning = "1 folder couldn't be read · ? for details";
+  try {
+    await waitFor(() => harness.lastFrame().includes(warning), { onTimeout: frameContext(harness) });
+    assert.equal(harness.lastFrame().split("\n").filter((line) => line.includes(warning)).length, 1);
+    assert.doesNotMatch(harness.lastFrame(), /private-folder/);
+    assert.match(harness.output(), /found 2 creatures/);
+    harness.press("?");
+    await waitFor(() => harness.lastFrame().includes("private-folder"), { onTimeout: frameContext(harness) });
+    harness.press("escape");
+    await waitFor(() => harness.lastFrame().includes(warning), { onTimeout: frameContext(harness) });
+    harness.press("m");
+    await waitFor(() => harness.lastFrame().includes("mask"), { onTimeout: frameContext(harness) });
+    harness.press("?");
+    await waitFor(() => harness.lastFrame().includes("Folders that couldn't be read"), { onTimeout: frameContext(harness) });
+    assert.doesNotMatch(harness.lastFrame(), /private-folder/);
+  } finally {
+    harness.unmount();
+    rmSync(root, { recursive: true, force: true });
   }
 });

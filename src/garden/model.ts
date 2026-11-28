@@ -335,6 +335,7 @@ const buildScene = (props: GardenSceneProps): GardenScene => {
   const sprites = new Map<string, GardenSpriteInfo>();
   for (const placement of layout.placements) {
     const creature = placement.tile.creature;
+    const seed = creature.project?.identity.id ?? (creature.scan.path || creature.id);
     // Sleepy-vibe creatures render with a `_` overlay at the eye cells
     // instead of the quadrant glyph the body grid would otherwise paint
     // there. The body grid itself is unchanged — same sub-pixel shape
@@ -343,12 +344,12 @@ const buildScene = (props: GardenSceneProps): GardenScene => {
     // only change when a creature's vibe flips.
     const eyesClosed = creature.vibe.vibe === "sleepy";
     const { frameA, frameB, eyeCells } = generateCreatureFrames(
-      creature.scan.path || creature.id,
+      seed,
       placement.tile.charW,
       placement.tile.charH
     );
     const { body } = pickSpriteColors(
-      creature.scan.path || creature.id,
+      seed,
       props.theme.creaturePalette
     );
     const tint = vibeColor(creature.vibe.vibe, props.theme);
@@ -363,17 +364,17 @@ const buildScene = (props: GardenSceneProps): GardenScene => {
       vibeGlyph: vibeGlyph(creature.vibe.vibe),
       vibeColor: tint,
       wiggle: buildWiggleProfile(
-        creature.scan.path || creature.id,
+        seed,
         creature.vibe.vibe,
         creature.vibe.activity
       ),
       eyeCells,
       eyesClosed,
       blink: buildBlinkProfile(
-        creature.scan.path || creature.id,
+        seed,
         creature.vibe.activity
       ),
-      cue: buildCueProfile(creature.scan.path || creature.id, creature.vibe.mood),
+      cue: buildCueProfile(seed, creature.vibe.mood),
       // Null glyph = mood gated off (low confidence / `content`) — the
       // render pass treats it as "no cue, ever" for this scene.
       moodGlyph: moodSignalVisible(creature.vibe) ? moodCueGlyph(creature.vibe.mood) : null,

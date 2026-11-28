@@ -1,21 +1,24 @@
+import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import {
   closeSync,
   existsSync,
+  lstatSync,
   openSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   readSync,
   statSync,
 } from "node:fs";
-import { readFile, stat as fsStat } from "node:fs/promises";
+import { readFile, realpath, stat as fsStat } from "node:fs/promises";
 import { cpus, homedir } from "node:os";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import {
-  buildUpdatedCache,
   loadScanCache,
   lookupCachedScan,
+  reconcilePathInventory,
   saveScanCache,
   type ScanCacheMap
 } from "./scan-cache";
@@ -28,6 +31,8 @@ import type {
   DirtyFileStatus,
   GitHubRepoSnapshot,
   RecentCommit,
+  ProjectIdentity,
+  ScanCoverage,
   RepoRemote,
   RootProgress,
   ScannedRepo
@@ -120,6 +125,7 @@ interface GitResult {
   stdout: string;
   stderr: string;
   ok: boolean;
+  code: number | null;
 }
 
 const GIT_TIMEOUT_MS = 4000;
@@ -134,6 +140,7 @@ const runGit = (cwd: string, args: string[]): GitResult => {
   return {
     stdout: (result.stdout ?? "").toString().trimEnd(),
     stderr: (result.stderr ?? "").toString().trimEnd(),
+    code: result.status,
     ok: result.status === 0 && result.error === undefined
   };
 };
@@ -154,11 +161,11 @@ const runGitAsync = (cwd: string, args: string[]): Promise<GitResult> => {
     let stdout = "";
     let stderr = "";
     let settled = false;
-    const finish = (ok: boolean) => {
+    const finish = (code: number | null) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve({ ok, stdout: stdout.trimEnd(), stderr: stderr.trimEnd() });
+      resolve({ code, ok: code === 0, stdout: stdout.trimEnd(), stderr: stderr.trimEnd() });
     };
     const timer = setTimeout(() => {
       try {
@@ -166,7 +173,7 @@ const runGitAsync = (cwd: string, args: string[]): Promise<GitResult> => {
       } catch {
         // Already exited between the timer firing and our kill — ignore.
       }
-      finish(false);
+      finish(null);
     }, GIT_TIMEOUT_MS);
     child.stdout?.setEncoding("utf8");
     child.stderr?.setEncoding("utf8");
@@ -176,8 +183,8 @@ const runGitAsync = (cwd: string, args: string[]): Promise<GitResult> => {
     child.stderr?.on("data", (chunk: string) => {
       stderr += chunk;
     });
-    child.on("error", () => finish(false));
-    child.on("close", (code) => finish(code === 0));
+    child.on("error", () => finish(null));
+    child.on("close", finish);
   });
 };
 
@@ -195,16 +202,55 @@ const attachGitHubMetadata = (
   };
 };
 
-const readGitHubRemote = (repoPath: string): RepoRemote | undefined => {
-  const remote = runGit(repoPath, ["config", "--get", "remote.origin.url"]);
-  if (!remote.ok || !remote.stdout) return undefined;
-  return parseGitHubRemoteUrl(remote.stdout) ?? undefined;
+const originConfigArgs = (commonDir: string): string[] =>
+  ["config", "--file", join(commonDir, "config"), "--includes", "--get", "remote.origin.url"];
+
+/** Parse only network transports. Git remote helpers and local paths have
+ * no network identity. Credentials, query strings, and fragments are dropped. */
+const networkProjectKey = (raw: string): string | undefined => {
+  if (/\s/.test(raw) || /^[a-z]:[/\\]/i.test(raw)) return undefined;
+  let host: string;
+  let pathname: string;
+  if (raw.includes("://")) {
+    try {
+      const url = new URL(raw);
+      if (!["ssh:", "git:", "http:", "https:", "git+ssh:", "ssh+git:"].includes(url.protocol)) {
+        return undefined;
+      }
+      host = url.hostname;
+      pathname = url.pathname;
+    } catch {
+      return undefined;
+    }
+  } else {
+    const match = /^(?:[^@:/]+@)?(\[[0-9a-f:]+\]|[a-z0-9._-]+):([^:].*)$/i.exec(raw);
+    if (!match) return undefined;
+    [, host, pathname] = match;
+  }
+  const name = pathname.replace(/^\/+|\/+$/g, "").replace(/\.git$/i, "");
+  if (!host || !/^[^/]+(?:\/[^/]+)+$/.test(name) || /[?#\\]/.test(name)) return undefined;
+  return `${host}/${name}`.toLowerCase();
 };
 
-const readGitHubRemoteAsync = async (repoPath: string): Promise<RepoRemote | undefined> => {
-  const remote = await runGitAsync(repoPath, ["config", "--get", "remote.origin.url"]);
-  if (!remote.ok || !remote.stdout) return undefined;
-  return parseGitHubRemoteUrl(remote.stdout) ?? undefined;
+const checkoutIdentity = (
+  dirs: GitDirs,
+  config: GitResult,
+  prior?: Pick<ScannedRepo, "project" | "remote">
+): Pick<ScannedRepo, "project" | "remote" | "gitDir" | "isMainCheckout"> => {
+  const isMainCheckout = dirs.gitDir === dirs.commonDir;
+  const checkout = { isMainCheckout, gitDir: dirs.gitDir };
+  const missingOrigin = config.code === 1 && !config.stderr && existsSync(join(dirs.commonDir, "config"));
+  if (!config.ok && !missingOrigin && prior?.project) {
+    return { ...checkout, project: prior.project, remote: prior.remote };
+  }
+  const networkKey = config.ok ? networkProjectKey(config.stdout) : undefined;
+  const key = networkKey ?? dirs.commonDir;
+  const label = networkKey
+    ? networkKey.slice(networkKey.lastIndexOf("/") + 1)
+    : basename(basename(key) === ".git" ? dirname(key) : key);
+  const id = `project-${createHash("sha256").update(`repogarden:project:v1\0${key}`).digest("hex").slice(0, 32)}`;
+  const remote = networkKey ? parseGitHubRemoteUrl(config.stdout) ?? undefined : undefined;
+  return { ...checkout, project: { id, key, label }, remote };
 };
 
 const SPARKLINE_DAYS = 30;
@@ -585,14 +631,6 @@ const buildDirtyFileStatusesAsync = async (
   return { files: files.slice(0, DIRTY_STATUS_LIMIT), total: files.length };
 };
 
-const isDir = (path: string): boolean => {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-};
-
 export interface ScannerFileSystem {
   exists: (path: string) => boolean;
   isDirectory: (path: string) => boolean;
@@ -601,13 +639,26 @@ export interface ScannerFileSystem {
 
 export type ScannerFileSystemOverrides = Partial<ScannerFileSystem>;
 
+const isMissingPath = (error: unknown): boolean => {
+  const { code } = error as NodeJS.ErrnoException;
+  return code === "ENOENT" || code === "ENOTDIR";
+};
+
 const DEFAULT_SCANNER_FILE_SYSTEM: ScannerFileSystem = {
-  exists: existsSync,
+  exists: (path) => {
+    try {
+      lstatSync(path);
+      return true;
+    } catch (error) {
+      if (isMissingPath(error)) return false;
+      throw error;
+    }
+  },
   isDirectory: (path) => {
     try {
       return statSync(path).isDirectory();
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+      if (isMissingPath(error)) return false;
       throw error;
     }
   },
@@ -632,12 +683,16 @@ export interface RepoDiscoveryResult {
   repos: string[];
   errors: ScanError[];
   omittedErrorCount: number;
+  failedSubtrees: string[];
+  rootUsed: boolean;
 }
 
 const recordBoundedError = (
-  target: { errors: ScanError[]; omittedErrorCount: number },
+  target: RepoDiscoveryResult,
   error: ScanError
 ): void => {
+  if (target.failedSubtrees.includes(error.root)) return;
+  target.failedSubtrees.push(error.root);
   if (target.errors.length < MAX_SCAN_ERROR_DETAILS) {
     target.errors.push(error);
   } else {
@@ -651,11 +706,17 @@ export const findReposWithStatus = (
   fileSystemOverrides: ScannerFileSystemOverrides = {}
 ): RepoDiscoveryResult => {
   const repos: string[] = [];
-  const result: RepoDiscoveryResult = { repos, errors: [], omittedErrorCount: 0 };
+  const result: RepoDiscoveryResult = {
+    repos, errors: [], omittedErrorCount: 0, failedSubtrees: [], rootUsed: false,
+  };
   const fileSystem = resolveScannerFileSystem(fileSystemOverrides);
   const expandedRoot = expandPath(root);
   try {
-    if (!fileSystem.exists(expandedRoot) || !fileSystem.isDirectory(expandedRoot)) {
+    if (!expandedRoot || !fileSystem.isDirectory(expandedRoot)) {
+      recordBoundedError(result, {
+        root: expandedRoot,
+        message: fileSystem.exists(expandedRoot) ? "not a directory" : "path does not exist",
+      });
       return result;
     }
   } catch {
@@ -665,6 +726,7 @@ export const findReposWithStatus = (
     });
     return result;
   }
+  result.rootUsed = true;
 
   const stack: { path: string; depth: number }[] = [{ path: expandedRoot, depth: 0 }];
 
@@ -850,19 +912,24 @@ const scanRepoTree = (repoPath: string): RepoTreeStats => {
 
 export interface InspectRepoOptions {
   githubByFullName?: ReadonlyMap<string, GitHubRepoSnapshot>;
+  /** Share config reads for linked worktrees within a synchronous traversal. */
+  origins?: Map<string, GitResult>;
+  prior?: Pick<ScannedRepo, "project" | "remote">;
 }
 
 export const inspectRepo = (
   repoPath: string,
   options: InspectRepoOptions = {}
 ): ScannedRepo => {
-  const name = basename(repoPath);
-  const id = `${name}-${Buffer.from(repoPath).toString("base64url").slice(-8)}`;
-  const base: ScannedRepo = { id, path: repoPath, name, isDirty: false };
-
-  if (!existsSync(join(repoPath, ".git"))) {
-    return { ...base, scanError: "not a git repo" };
+  const base = checkoutBase(repoPath);
+  const dirs = resolveGitDirsSync(repoPath);
+  if (!dirs) return { ...base, scanError: "not a git repo" };
+  let origin = options.origins?.get(dirs.commonDir);
+  if (!origin) {
+    origin = runGit(dirs.commonDir, originConfigArgs(dirs.commonDir));
+    options.origins?.set(dirs.commonDir, origin);
   }
+  Object.assign(base, checkoutIdentity(dirs, origin, options.prior));
 
   const status = runGit(repoPath, ["status", "--porcelain=v2", "--branch"]);
   // `git status` is the minimum validity check for a synchronous inspection.
@@ -948,7 +1015,7 @@ export const inspectRepo = (
     dirtyFiles: dirtyStatus?.files,
     dirtyFileCount: dirtyStatus?.total ?? dirtySnapshot?.total
   };
-  return attachGitHubMetadata(scan, readGitHubRemote(repoPath), options.githubByFullName);
+  return attachGitHubMetadata(scan, scan.remote, options.githubByFullName);
 };
 
 /**
@@ -979,9 +1046,9 @@ export const inspectRepoLight = (repoPath: string): LightScan | null => {
   return parseStatusBranch(status.stdout);
 };
 
-const makeRepoId = (repoPath: string): string => {
-  const name = basename(repoPath);
-  return `${name}-${Buffer.from(repoPath).toString("base64url").slice(-8)}`;
+const checkoutBase = (path: string): ScannedRepo => {
+  const name = basename(path);
+  return { id: `${name}-${Buffer.from(path).toString("base64url").slice(-8)}`, path, name, isDirty: false };
 };
 
 interface GitDirs {
@@ -1002,45 +1069,49 @@ interface GitDirs {
  *                 `<main>/.git/worktrees/<name>`. Refs live in the main
  *                 repo's `.git`, so we read `commondir` to find them.
  *  Returns undefined when there is no `.git` at all. */
+const parseGitDir = (repoPath: string, contents: string): string | undefined => {
+  const pointer = /^gitdir:\s*(.+)$/.exec(contents.trim());
+  return pointer ? resolve(repoPath, pointer[1]) : undefined;
+};
+
 const resolveGitDirs = async (repoPath: string): Promise<GitDirs | undefined> => {
   const dotGit = join(repoPath, ".git");
-  let info;
   try {
-    info = await fsStat(dotGit);
+    const info = await fsStat(dotGit);
+    const target = info.isDirectory() ? dotGit
+      : info.isFile() ? parseGitDir(repoPath, await readFile(dotGit, "utf8"))
+      : undefined;
+    if (!target) return undefined;
+    const gitDir = await realpath(target);
+    const common = await readFile(join(gitDir, "commondir"), "utf8").catch((error) => {
+      if (error.code === "ENOENT") return "";
+      throw error;
+    });
+    return { gitDir, commonDir: common.trim() ? await realpath(resolve(gitDir, common.trim())) : gitDir };
   } catch {
     return undefined;
   }
+};
 
-  let gitDir: string;
-  if (info.isDirectory()) {
-    gitDir = dotGit;
-  } else if (info.isFile()) {
-    let content: string;
+const resolveGitDirsSync = (repoPath: string): GitDirs | undefined => {
+  const dotGit = join(repoPath, ".git");
+  try {
+    const info = statSync(dotGit);
+    const target = info.isDirectory() ? dotGit
+      : info.isFile() ? parseGitDir(repoPath, readFileSync(dotGit, "utf8"))
+      : undefined;
+    if (!target) return undefined;
+    const gitDir = realpathSync(target);
+    let common = "";
     try {
-      content = (await readFile(dotGit, "utf8")).trim();
-    } catch {
-      return undefined;
+      common = readFileSync(join(gitDir, "commondir"), "utf8").trim();
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
-    if (!content.startsWith("gitdir:")) return undefined;
-    const target = content.slice("gitdir:".length).trim();
-    gitDir = isAbsolute(target) ? target : resolve(repoPath, target);
-  } else {
+    return { gitDir, commonDir: common ? realpathSync(resolve(gitDir, common)) : gitDir };
+  } catch {
     return undefined;
   }
-
-  // `commondir` is present in per-worktree gitdirs and points (often
-  // relatively) at the shared repo gitdir that owns refs/ + objects/.
-  let commonDir = gitDir;
-  try {
-    const commonRel = (await readFile(join(gitDir, "commondir"), "utf8")).trim();
-    if (commonRel) {
-      commonDir = isAbsolute(commonRel) ? commonRel : resolve(gitDir, commonRel);
-    }
-  } catch {
-    // No commondir → plain repo or submodule, gitDir already serves as common.
-  }
-
-  return { gitDir, commonDir };
 };
 
 const SHA40 = /^[0-9a-f]{40}/;
@@ -1103,26 +1174,23 @@ const readHeadRef = async (
   return {};
 };
 
-/**
- * Phase 0 — filesystem-only repo identification. Reads `.git/HEAD` and
- * resolves the branch ref via plain file reads, no git subprocess. Used to
- * paint the garden list (name + branch + last-commit SHA) within a few ms
- * of scan start, before any `git status` spawn has even returned. `isDirty`
- * stays false in this result; the real dirty/ahead/behind state arrives
- * with phase 1 (`inspectRepoSkeletonAsync`).
- */
+/** Read identity and HEAD before publishing any status or history. */
 export const inspectRepoPreskeletonAsync = async (
-  repoPath: string
+  repoPath: string,
+  origins = new Map<string, Promise<GitResult>>(),
+  prior?: Pick<ScannedRepo, "project" | "remote">
 ): Promise<ScannedRepo> => {
-  const name = basename(repoPath);
-  const id = makeRepoId(repoPath);
-  const base: ScannedRepo = { id, path: repoPath, name, isDirty: false };
-
+  const base = checkoutBase(repoPath);
   const dirs = await resolveGitDirs(repoPath);
-  if (!dirs) return { ...base, scanError: "not a git repo" };
+  if (!dirs) return { ...base, project: prior?.project, remote: prior?.remote, scanError: "not a git repo" };
 
-  const { branch, sha } = await readHeadRef(dirs);
-  return { ...base, branch, lastCommitSha: sha };
+  let origin = origins.get(dirs.commonDir);
+  if (!origin) {
+    origin = runGitAsync(dirs.commonDir, originConfigArgs(dirs.commonDir));
+    origins.set(dirs.commonDir, origin);
+  }
+  const [{ branch, sha }, config] = await Promise.all([readHeadRef(dirs), origin]);
+  return { ...base, ...checkoutIdentity(dirs, config, prior), branch, lastCommitSha: sha };
 };
 
 /**
@@ -1134,15 +1202,11 @@ export const inspectRepoPreskeletonAsync = async (
  */
 export const inspectRepoSkeletonAsync = async (
   repoPath: string,
-  options: InspectRepoOptions = {}
+  options: InspectRepoOptions = {},
+  preskeleton?: ScannedRepo
 ): Promise<ScannedRepo> => {
-  const name = basename(repoPath);
-  const id = makeRepoId(repoPath);
-  const base: ScannedRepo = { id, path: repoPath, name, isDirty: false };
-
-  if (!existsSync(join(repoPath, ".git"))) {
-    return { ...base, scanError: "not a git repo" };
-  }
+  const base = preskeleton ?? await inspectRepoPreskeletonAsync(repoPath, undefined, options.prior);
+  if (base.scanError) return base;
 
   const status = await runGitAsync(repoPath, [
     "status",
@@ -1162,7 +1226,7 @@ export const inspectRepoSkeletonAsync = async (
     isDirty: parsed.isDirty,
     lastCommitSha: parsed.headSha
   };
-  return attachGitHubMetadata(scan, await readGitHubRemoteAsync(repoPath), options.githubByFullName);
+  return attachGitHubMetadata(scan, scan.remote, options.githubByFullName);
 };
 
 /**
@@ -1261,9 +1325,15 @@ export const inspectRepoExtrasAsync = async (
 export interface ScanResult {
   repos: ScannedRepo[];
   rootsUsed: string[];
+  /** Coverage is present on completed inventory scans. */
+  coverage?: ScanCoverage[];
   errors: ScanError[];
   /** Additional errors suppressed after MAX_SCAN_ERROR_DETAILS. */
   omittedErrorCount?: number;
+}
+
+export interface ScanInventoryResult extends ScanResult {
+  coverage: ScanCoverage[];
 }
 
 export interface ScanRootsOptions {
@@ -1272,25 +1342,47 @@ export interface ScanRootsOptions {
   fileSystem?: ScannerFileSystemOverrides;
 }
 
-const addScanError = (result: ScanResult, error: ScanError): void => {
-  if (result.errors.length < MAX_SCAN_ERROR_DETAILS) {
-    result.errors.push(error);
-  } else {
-    result.omittedErrorCount = (result.omittedErrorCount ?? 0) + 1;
-  }
-};
-
-const addDiscoveryErrors = (
+const discoverRoot = (
   result: ScanResult,
-  discovery: RepoDiscoveryResult,
+  root: string,
+  maxDepth: number,
+  fileSystem?: ScannerFileSystemOverrides,
   onError?: (root: string, message: string) => void
-): void => {
+): RepoDiscoveryResult => {
+  const discovery = findReposWithStatus(root, maxDepth, fileSystem);
+  if (discovery.rootUsed) result.rootsUsed.push(root);
+  result.coverage?.push({ root, failedSubtrees: [...new Set(discovery.failedSubtrees)] });
   for (const error of discovery.errors) {
-    addScanError(result, error);
+    if (result.errors.length < MAX_SCAN_ERROR_DETAILS) result.errors.push(error);
+    else result.omittedErrorCount = (result.omittedErrorCount ?? 0) + 1;
     onError?.(error.root, error.message);
   }
-  result.omittedErrorCount =
-    (result.omittedErrorCount ?? 0) + discovery.omittedErrorCount;
+  result.omittedErrorCount = (result.omittedErrorCount ?? 0) + discovery.omittedErrorCount;
+  return discovery;
+};
+
+const pathWithin = (root: string, path: string): string | undefined => {
+  const rel = relative(root, path);
+  return rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel) ? undefined : rel;
+};
+
+/** An unseen member stays only when it was in scope and every traversal
+ * that could have rediscovered it was interrupted above or at its path. */
+export const retainsUnseenCheckout = (
+  path: string,
+  coverage: ScanCoverage[],
+  maxDepth: number
+): boolean => {
+  const covering = coverage.filter(({ root }) => {
+    const rel = pathWithin(root, path);
+    if (rel === undefined) return false;
+    const parts = rel ? rel.split(sep) : [];
+    return parts.length <= maxDepth &&
+      parts.every((part) => !part.startsWith(".") && !SKIP_DIRS.has(part));
+  });
+  return covering.length > 0 && covering.every(({ failedSubtrees }) =>
+    failedSubtrees.some((failure) => pathWithin(failure, path) !== undefined)
+  );
 };
 
 export const isPartialScan = (result: ScanResult): boolean =>
@@ -1316,32 +1408,22 @@ export const scanRoots = (
   maxDepth = 4,
   options: ScanRootsOptions = {}
 ): ScanResult => {
-  const result: ScanResult = { repos: [], rootsUsed: [], errors: [] };
+  const result: ScanResult = { repos: [], rootsUsed: [], errors: [], coverage: [] };
   const seen = new Set<string>();
   const githubByFullName = options.githubRepos
     ? buildGitHubRepoMap(options.githubRepos)
     : undefined;
 
+  const origins = new Map<string, GitResult>();
   for (const raw of roots) {
     const root = expandPath(raw);
     if (!root) continue;
-    if (!existsSync(root)) {
-      addScanError(result, { root, message: "path does not exist" });
-      continue;
-    }
-    if (!isDir(root)) {
-      addScanError(result, { root, message: "not a directory" });
-      continue;
-    }
-    result.rootsUsed.push(root);
-
-    const discovery = findReposWithStatus(root, maxDepth, options.fileSystem);
-    addDiscoveryErrors(result, discovery);
+    const discovery = discoverRoot(result, root, maxDepth, options.fileSystem);
     for (const repoPath of discovery.repos) {
       if (seen.has(repoPath)) continue;
       seen.add(repoPath);
       try {
-        result.repos.push(inspectRepo(repoPath, { githubByFullName }));
+        result.repos.push(inspectRepo(repoPath, { githubByFullName, origins }));
       } catch (error) {
         result.repos.push({
           id: basename(repoPath),
@@ -1359,10 +1441,7 @@ export const scanRoots = (
 };
 
 export interface ProgressiveScanEvents {
-  /** Phase 0 — fires after a pure-filesystem read of `.git/HEAD` and the
-   *  ref it points to. Carries name + branch + lastCommitSha only; no
-   *  dirty/ahead/behind yet. Lets the garden list paint within a few ms
-   *  of scan start, before any git subprocess has returned. */
+  /** Phase 0 — identity and HEAD, before status or history. */
   onRepoSkeleton?: (repo: ScannedRepo, done: number, total: number) => void;
   /** Phase 1 — fires after `git status --porcelain=v2 --branch` lands.
    *  Adds isDirty / ahead / behind to the skeleton row. Roughly one git
@@ -1381,7 +1460,7 @@ export interface ProgressiveScanEvents {
   onRoot?: (progress: RootProgress) => void;
   onRootsResolved?: (progress: RootProgress[]) => void;
   onError?: (root: string, message: string) => void;
-  onComplete?: (result: ScanResult) => void;
+  onComplete?: (result: ScanInventoryResult) => void;
 }
 
 /** Worker-pool concurrency for parallel scans. Capped at 8 because
@@ -1400,10 +1479,9 @@ const SCAN_CONCURRENCY =
 /**
  * Parallel four-phase scanner.
  *
- *   Phase 0 (skeleton)    — fs read of `.git/HEAD` + branch ref. No git
- *                            subprocess. Runs in parallel for every repo via
- *                            `Promise.all` (no worker pool needed). Emits
- *                            `onRepoSkeleton` — name + branch + sha.
+ *   Phase 0 (skeleton)    — common config and filesystem HEAD in the
+ *                            bounded worker pool. Emits `onRepoSkeleton`
+ *                            with project identity, branch, and sha.
  *   Phase 1 (status)      — `git status --porcelain=v2 --branch`. Adds
  *                            isDirty/ahead/behind. Worker pool, concurrency
  *                            bounded by SCAN_CONCURRENCY. Emits `onRepoStatus`.
@@ -1427,6 +1505,10 @@ export interface ScanOptions {
   /** Override the cache file path. Mainly for tests; production reads from
    *  `~/.repogarden/scan-cache.json` (or `$REPOGARDEN_SCAN_CACHE`). */
   cacheFile?: string;
+  /** Last visible evidence, including members refreshed since the last scan. */
+  previous?: ScannedRepo[];
+  /** Durable identity may survive even where there is no cached scan. */
+  knownIdentities?: ReadonlyMap<string, ProjectIdentity>;
   /** Optional GitHub metadata fetched before the scan. Local git remains
    *  authoritative; this only annotates repos whose origin remote matches
    *  a fetched GitHub repo full_name. */
@@ -1440,8 +1522,8 @@ export const scanRootsProgressive = async (
   events: ProgressiveScanEvents = {},
   maxDepth = 4,
   options: ScanOptions = {}
-): Promise<ScanResult> => {
-  const result: ScanResult = { repos: [], rootsUsed: [], errors: [] };
+): Promise<ScanInventoryResult> => {
+  const result: ScanInventoryResult = { repos: [], rootsUsed: [], errors: [], coverage: [] };
   const seen = new Set<string>();
   const allPaths: string[] = [];
   // Owner root for each entry in allPaths, so we can emit per-root progress
@@ -1456,23 +1538,9 @@ export const scanRootsProgressive = async (
   for (const raw of roots) {
     const root = expandPath(raw);
     if (!root) continue;
-    if (!existsSync(root)) {
-      const message = "path does not exist";
-      addScanError(result, { root, message });
-      events.onError?.(root, message);
-      continue;
-    }
-    if (!isDir(root)) {
-      const message = "not a directory";
-      addScanError(result, { root, message });
-      events.onError?.(root, message);
-      continue;
-    }
-    result.rootsUsed.push(root);
+    const discovery = discoverRoot(result, root, maxDepth, options.fileSystem, events.onError);
     rootTotals.set(root, 0);
     rootDone.set(root, 0);
-    const discovery = findReposWithStatus(root, maxDepth, options.fileSystem);
-    addDiscoveryErrors(result, discovery, events.onError);
     for (const repoPath of discovery.repos) {
       if (!seen.has(repoPath)) {
         seen.add(repoPath);
@@ -1500,10 +1568,7 @@ export const scanRootsProgressive = async (
   const slots: (ScannedRepo | undefined)[] = new Array(total);
 
   const fallbackFor = (repoPath: string, message: string): ScannedRepo => ({
-    id: makeRepoId(repoPath),
-    path: repoPath,
-    name: basename(repoPath),
-    isDirty: false,
+    ...checkoutBase(repoPath),
     scanError: message
   });
 
@@ -1518,17 +1583,8 @@ export const scanRootsProgressive = async (
    *  counters were advanced inline during phase 0. */
   const cachedIndices = new Set<number>();
 
-  // ---- Phase 0: fs-only skeletons for every repo. -------------------------
-  // No git subprocess. Just `.git/HEAD` + ref resolution. Runs as a flat
-  // Promise.all because the per-repo cost is dominated by a couple of small
-  // file reads, not by anything that benefits from bounded concurrency.
-  // Emits onRepoSkeleton in completion order — for a fresh disk cache this
-  // is essentially "all at once" within a few tens of ms.
-  //
-  // Cache integration: after reading HEAD, we ask the cache. A hit (same
-  // sha as last run) means we emit the cached scan as `onRepoStatus`,
-  // `onRepo`, and `onRepoExtras` inline, and mark the index so phases 1-3
-  // workers don't redo any work.
+  // Phase 0 reads identity and HEAD, then checks for a reusable scan.
+  // Bound config subprocesses with the same worker count as the status phase.
   let skeletonsDone = 0;
   let statusDone = 0;
   let enrichedDone = 0;
@@ -1544,43 +1600,50 @@ export const scanRootsProgressive = async (
     });
   };
 
-  const preskeletons = allPaths.map((path) => inspectRepoPreskeletonAsync(path));
-  await Promise.all(
-    preskeletons.map(async (promise, index) => {
+  const origins = new Map<string, Promise<GitResult>>();
+  const previous = new Map(options.previous?.map((scan) => [scan.path, scan]));
+  const workerCount = Math.min(SCAN_CONCURRENCY, total);
+  let phase0Cursor = 0;
+  const phase0Worker = async () => {
+    while (phase0Cursor < total) {
+      const index = phase0Cursor++;
+      const path = allPaths[index];
+      const prior = previous.get(path) ?? priorCache[path]?.scan;
+      const priorIdentity = prior?.project ?? options.knownIdentities?.get(path);
       let scan: ScannedRepo;
       try {
-        scan = await promise;
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "scan failed";
-        scan = fallbackFor(allPaths[index], message);
+        scan = await inspectRepoPreskeletonAsync(path, origins, {
+          project: priorIdentity, remote: prior?.remote,
+        });
+      } catch {
+        scan = { ...fallbackFor(path, "scan failed"), project: priorIdentity };
       }
       slots[index] = scan;
       skeletonsDone += 1;
       events.onRepoSkeleton?.(scan, skeletonsDone, total);
 
-      // Cache lookup against the freshly-read HEAD sha. Hit means we can
-      // skip the entire git pipeline for this repo.
-      const cached = lookupCachedScan(priorCache, scan.path, scan.lastCommitSha);
+      const cached = scan.scanError ? undefined
+        : lookupCachedScan(priorCache, path, scan.lastCommitSha, Date.now(), scan.project?.id);
       if (cached && !cached.scanError) {
-        const hydrated = githubByFullName
-          ? attachGitHubMetadata(
-              cached,
-              cached.remote ?? (await readGitHubRemoteAsync(cached.path)),
-              githubByFullName
-            )
-          : cached;
+        const hydrated = attachGitHubMetadata({
+          ...cached,
+          branch: scan.branch,
+          project: scan.project,
+          gitDir: scan.gitDir,
+          isMainCheckout: scan.isMainCheckout,
+          remote: scan.remote,
+          github: undefined,
+        }, scan.remote, githubByFullName);
         cachedIndices.add(index);
         slots[index] = hydrated;
-        statusDone += 1;
-        events.onRepoStatus?.(hydrated, statusDone, total);
-        enrichedDone += 1;
-        events.onRepo?.(hydrated, enrichedDone, total);
+        events.onRepoStatus?.(hydrated, ++statusDone, total);
+        events.onRepo?.(hydrated, ++enrichedDone, total);
         advanceRoot(pathOwners[index]);
-        extrasDone += 1;
-        events.onRepoExtras?.(hydrated, extrasDone, total);
+        events.onRepoExtras?.(hydrated, ++extrasDone, total);
       }
-    })
-  );
+    }
+  };
+  await Promise.all(Array.from({ length: workerCount }, phase0Worker));
 
   // ---- Phase 1 pool: git status for every cache-MISS repo. ---------------
   // Workers run `git status --porcelain=v2 --branch` and fold dirty/ahead/
@@ -1605,10 +1668,7 @@ export const scanRootsProgressive = async (
       }
       let scan: ScannedRepo;
       try {
-        scan = await inspectRepoSkeletonAsync(repoPath, { githubByFullName });
-        // Preserve any preskeleton fields that the status call doesn't
-        // overwrite (id is identical via makeRepoId, but be explicit).
-        if (preskeleton) scan = { ...preskeleton, ...scan };
+        scan = await inspectRepoSkeletonAsync(repoPath, { githubByFullName }, preskeleton);
       } catch (error) {
         const message = error instanceof Error ? error.message : "scan failed";
         scan = preskeleton
@@ -1621,7 +1681,7 @@ export const scanRootsProgressive = async (
     }
   };
 
-  const phase1Count = Math.min(SCAN_CONCURRENCY, total);
+  const phase1Count = workerCount;
   const phase1Workers: Promise<void>[] = [];
   for (let i = 0; i < phase1Count; i += 1) phase1Workers.push(phase1Worker());
   await Promise.all(phase1Workers);
@@ -1675,20 +1735,15 @@ export const scanRootsProgressive = async (
   for (let i = 0; i < phase1Count; i += 1) phase2Workers.push(phase2Worker());
   await Promise.all(phase2Workers);
 
-  for (const entry of slots) {
-    if (entry) result.repos.push(entry);
-  }
-  result.repos.sort((left, right) => left.name.localeCompare(right.name));
-
-  // A complete inventory authorizes pruning. A partial inventory does not:
-  // retain prior cache entries for paths hidden by an unreadable subtree.
-  if (cacheEnabled) {
-    const updated = buildUpdatedCache(result.repos);
-    saveScanCache(
-      isPartialScan(result) ? { ...priorCache, ...updated } : updated,
-      options.cacheFile
-    );
-  }
+  const { repos, cache } = reconcilePathInventory(
+    slots.filter((scan): scan is ScannedRepo => scan !== undefined),
+    previous,
+    priorCache,
+    (path) => retainsUnseenCheckout(path, result.coverage, maxDepth),
+    new Set([...cachedIndices].map((index) => allPaths[index]))
+  );
+  result.repos = repos.sort((left, right) => left.name.localeCompare(right.name));
+  if (cacheEnabled) saveScanCache(cache, options.cacheFile);
 
   events.onComplete?.(result);
   return result;

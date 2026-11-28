@@ -205,7 +205,7 @@ test("incremental refreshes preserve partial-scan snapshots until a complete inv
       const beta = inspectRepo(betaPath);
       let creatures = enrichScans([alpha, beta], { preserveMissing: false });
       const betaAddedBaseline = readEvents({
-        repoId: beta.id,
+        repoId: beta.project!.id,
         kinds: ["repo-added"],
       }).length;
       assert.equal(betaAddedBaseline, 1);
@@ -213,19 +213,19 @@ test("incremental refreshes preserve partial-scan snapshots until a complete inv
       // Beta's root temporarily fails: the final full-scan reconcile is
       // partial, so its last-known snapshot entry remains recoverable.
       creatures = enrichScans([alpha], { preserveMissing: true });
-      assert.ok(loadScanSnapshot()[beta.id]);
+      assert.ok(loadScanSnapshot()[beta.project!.id]);
 
       // The 30s HEAD-move fallback re-inspects only alpha. It must not treat
       // the current registry as a complete inventory and prune beta.
       commitEmpty(alphaPath, "alpha background refresh");
       creatures = refreshCreaturesLight(creatures);
-      assert.ok(loadScanSnapshot()[beta.id]);
+      assert.ok(loadScanSnapshot()[beta.project!.id]);
 
       // The fs.watch HEAD callback is a separate single-repo path with the
       // same preservation contract.
       commitEmpty(alphaPath, "alpha observer refresh");
       creatures = refreshOneCreature(creatures, alpha.id);
-      assert.ok(loadScanSnapshot()[beta.id]);
+      assert.ok(loadScanSnapshot()[beta.project!.id]);
 
       // A newly discovered gamma proves only that gamma exists; it does not
       // prove that the still-absent beta was removed.
@@ -234,7 +234,7 @@ test("incremental refreshes preserve partial-scan snapshots until a complete inv
       const gamma = creatures.find((creature) => creature.scan.path === gammaPath);
       assert.ok(gamma);
       const incrementalSnapshot = loadScanSnapshot();
-      assert.ok(incrementalSnapshot[beta.id]);
+      assert.ok(incrementalSnapshot[beta.project!.id]);
       assert.ok(incrementalSnapshot[gamma.id]);
 
       // Once beta's root recovers, a successful complete scan sees A+B+C.
@@ -245,7 +245,7 @@ test("incremental refreshes preserve partial-scan snapshots until a complete inv
         { preserveMissing: false }
       );
       assert.equal(
-        readEvents({ repoId: beta.id, kinds: ["repo-added"] }).length,
+        readEvents({ repoId: beta.project!.id, kinds: ["repo-added"] }).length,
         betaAddedBaseline
       );
 
@@ -255,8 +255,8 @@ test("incremental refreshes preserve partial-scan snapshots until a complete inv
         preserveMissing: false,
       });
       const completeSnapshot = loadScanSnapshot();
-      assert.equal(completeSnapshot[beta.id], undefined);
-      assert.ok(completeSnapshot[alpha.id]);
+      assert.equal(completeSnapshot[beta.project!.id], undefined);
+      assert.ok(completeSnapshot[alpha.project!.id]);
       assert.ok(completeSnapshot[gamma.id]);
     } finally {
       rmSync(workspaceRoot, { recursive: true, force: true });
@@ -342,14 +342,14 @@ test("failed incremental inspections retain the prior snapshot until genuine rec
       // baseline normally.
       commitEmpty(alphaPath, "commit after recovery");
       creatures = refreshOneCreature(creatures, alpha.id);
-      const recovered = creatures.find((creature) => creature.id === alpha.id);
+      const recovered = creatures.find((creature) => creature.id === alpha.project!.id);
       assert.ok(recovered);
       assert.notEqual(recovered.scan.lastCommitSha, alpha.lastCommitSha);
       assert.equal(
-        loadScanSnapshot()[alpha.id].latestCommitSha,
+        loadScanSnapshot()[alpha.project!.id].latestCommitSha,
         recovered.scan.lastCommitSha
       );
-      const recoveredEvents = readEvents({ repoId: alpha.id });
+      const recoveredEvents = readEvents({ repoId: alpha.project!.id });
       assert.deepEqual(
         recoveredEvents.map((event) => event.kind).sort(),
         ["commit", "repo-added"]

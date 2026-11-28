@@ -903,7 +903,7 @@ const normalizedCreatureMass = (repo: ScannedRepo, cohort?: CreatureSizeCohort):
 
 export const creatureCharSize = (
   repo: ScannedRepo,
-  hashSeed: number = hashString(repo.path || repo.id),
+  hashSeed: number = hashString(repo.project?.id ?? (repo.path || repo.id)),
   cohort?: CreatureSizeCohort
 ): { charW: number; charH: number } => {
   const rng = mulberry32(hashSeed ^ 0x51a7e);

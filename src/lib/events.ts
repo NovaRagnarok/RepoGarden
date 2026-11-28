@@ -9,8 +9,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 
+import { loadProjectHome } from "./memory";
 import type { Mood, Vibe } from "./vibe-types";
 
 // ---------------------------------------------------------------------------
@@ -67,7 +68,7 @@ const ensureDir = (path: string): void => {
   }
 };
 
-const atomicWriteFile = (path: string, contents: string): boolean => {
+export const atomicWriteFile = (path: string, contents: string): boolean => {
   ensureDir(dirname(path));
   const tmp = `${path}.${process.pid}.${Date.now()}.${Math.random()
     .toString(36)
@@ -230,7 +231,9 @@ export const readEvents = (opts: ReadEventsOptions = {}): JournalEvent[] => {
   }
   if (opts.repoId !== undefined) {
     const rid = opts.repoId;
-    filtered = filtered.filter(({ event }) => event.repoId === rid);
+    const aliases = loadProjectHome(rid)?.aliases ?? [];
+    const ids = new Set([rid, ...aliases.map(({ id }) => id)]);
+    filtered = filtered.filter(({ event }) => ids.has(event.repoId));
   }
   if (opts.kinds !== undefined && opts.kinds.length > 0) {
     const allowed = new Set(opts.kinds);
@@ -444,6 +447,12 @@ export interface SnapEntry {
    *  per-repo cool-off so transient mood flickers don't spam the
    *  journal. */
   moodAt?: string;
+  members?: Record<string, CheckoutSnapshot>;
+}
+
+export interface CheckoutSnapshot {
+  branch?: string;
+  latestCommitSha?: string;
 }
 
 const VIBES = new Set<Vibe>(["happy", "sleepy", "awake", "stuck"]);
@@ -472,6 +481,15 @@ const normalizeSnapEntry = (raw: unknown): SnapEntry | null => {
   if (!vibe) return null;
   const moodRaw = typeof raw.mood === "string" ? (raw.mood as Mood) : undefined;
   const moodAtRaw = typeof raw.moodAt === "string" ? raw.moodAt : undefined;
+  const members = isPlainObject(raw.members)
+    ? Object.fromEntries(Object.entries(raw.members).flatMap(([path, member]) =>
+        isAbsolute(path) && isPlainObject(member) ? [[path, {
+          branch: typeof member.branch === "string" ? cleanInlineString(member.branch) : undefined,
+          latestCommitSha: typeof member.latestCommitSha === "string"
+            ? cleanInlineString(member.latestCommitSha) : undefined,
+        }]] : []
+      ))
+    : undefined;
   return {
     vibe,
     branch: typeof raw.branch === "string" ? cleanInlineString(raw.branch) : undefined,
@@ -479,6 +497,7 @@ const normalizeSnapEntry = (raw: unknown): SnapEntry | null => {
       typeof raw.latestCommitSha === "string" ? cleanInlineString(raw.latestCommitSha) : undefined,
     mood: moodRaw && MOODS.has(moodRaw) ? moodRaw : undefined,
     moodAt: moodAtRaw && isFiniteIsoDate(moodAtRaw) ? moodAtRaw : undefined,
+    ...(members ? { members } : {}),
   };
 };
 
