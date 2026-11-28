@@ -843,12 +843,15 @@ const App = ({
         creature={activeWorkbench}
         usageBarDisabled={usageBarDisabled}
         sizeCohort={sizeCohort}
-        onOpenFolder={async () => {
-          const opened = await openInFileBrowser(activeWorkbench.scan.path);
+        onOpenFolder={async (checkout) => {
+          const opened = await openInFileBrowser(checkout.path);
+          const name = (activeWorkbench.project?.members.length ?? 0) > 1
+            ? checkout.name
+            : activeWorkbench.scan.name;
           pushToast(
             opened
-              ? `opened ${activeWorkbench.scan.name} in file browser`
-              : `couldn't open ${activeWorkbench.scan.name} in file browser`,
+              ? `opened ${name} in file browser`
+              : `couldn't open ${name} in file browser`,
             opened ? "info" : "error"
           );
           return opened;

@@ -1,6 +1,6 @@
 # RepoGarden reality roadmap
 
-_Canonical product roadmap · updated 2026-07-29_
+_Canonical product roadmap · updated 2026-11-28_
 
 This is the repository-owned product plan. GitHub issues are evidence and
 execution records, not a second source of product priority.
@@ -27,7 +27,7 @@ resume path trustworthy, obvious, and shorter.
 ### Real
 
 A supported package launches, scans only configured roots, renders each found
-repository as a stable creature in the Garden, opens focused local context,
+project as a stable creature in the Garden, opens focused local context,
 and never modifies scanned repositories. The flow is runnable, but its resume
 handoff may still be indirect and its app-owned memory may still fail
 untruthfully.
@@ -50,7 +50,23 @@ failure recovery match the documentation.
 
 ## Current code reality
 
-Receipts below were collected on **2026-07-29 UTC** from commit `d2da58e`
+**2026-11-28.** The Garden groups linked worktrees and equivalent network
+origins into one creature per project. The liveliest checkout drives the
+creature's activity and is selected when Enter opens the Workbench.
+The Workbench names that checkout in its next move, and `[` / `]` switch
+the checkout used by the portrait, `o`, and `p`. Notes stay with the project.
+Failed subtrees preserve their last known inventory while readable siblings
+continue to update. See the [project identity decision](docs/AGENT-DECISIONS.md#2026-11-28--one-creature-per-project).
+
+- In the owner-scale comparison on PR #100, grouping reduced 180 creatures
+  across 23 pages to 103 across 13 pages. Of 19 projects with a commit in
+  the last seven days, 10 appeared on pages 1–3.
+- Three clones with local-path origins still appear separately. The project key
+  falls back to the Git common directory for those origins.
+- Vibe-based ordering can place recent commits several pages into the Garden.
+  The measurement leaves ordering as a separate product question.
+
+Historical receipts below were collected on **2026-07-29 UTC** from commit `d2da58e`
 (`main` at inspection time), using Node 24.15.0 and the pinned pnpm 10.32.1
 after a frozen-lockfile install.
 
@@ -63,7 +79,7 @@ after a frozen-lockfile install.
 - `pnpm pack --dry-run` passed and listed the CLI entrypoint, runtime screens,
   libraries, README, license, security notice, and third-party notices in the
   `@outsideheaven/repogarden@0.9.4` package.
-- The app currently has four peer ready views—Garden, Rooms, Journal, and
+- The app had four peer ready views—Garden, Rooms, Journal, and
   GitHub—cycled by `g` (`src/screens/ReadyShell.tsx`). Enter opens an internal
   Workbench; opening the repository folder is a separate `o` action from the
   ready shell. This makes “resume” a split handoff.
@@ -212,6 +228,11 @@ pnpm build
 An isolated tmux run must capture configure → Garden focus → next-move cue →
 open-folder or copy-path handoff at 80×24 and 100×32. The path must make no
 network request, mutate no scanned repository, and add no top-level view.
+
+2026-11-28 outcome. The resume smoke uses six local checkouts across two
+projects and captures Garden, Help, and the Workbench at both sizes. The
+Workbench tests verify that switching checkouts keeps the next move and both
+handoff paths aligned while keeping notes shared.
 
 ### M4 — Habitat regains the foreground
 

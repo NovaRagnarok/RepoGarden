@@ -3,7 +3,17 @@ import type { JournalEvent } from "@/lib/events";
 import { eventSummary } from "@/lib/event-summary";
 import { buildActivityBuckets, parseEventTime } from "@/lib/journal";
 import type { NotesState } from "@/lib/notes";
-import { MOOD_DISPLAY_CONFIDENCE_THRESHOLD } from "@/lib/vibe";
+import type { ScannedRepo } from "@/lib/scanner-types";
+import { inferVibe, MOOD_DISPLAY_CONFIDENCE_THRESHOLD } from "@/lib/vibe";
+
+export const portraitForCheckout = (creature: RepoCreature, checkout: ScannedRepo): RepoCreature => {
+  if (checkout === creature.scan || checkout === creature.project?.liveliest) return creature;
+  return {
+    ...creature,
+    scan: { ...checkout, name: creature.scan.name },
+    vibe: inferVibe({ repo: checkout, memory: creature.memory }),
+  };
+};
 
 export type PortraitSectionId =
   | "overview"
