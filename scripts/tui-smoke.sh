@@ -8,9 +8,6 @@ cleanup() {
   if [[ -n "${blocked_folder:-}" && -d "$blocked_folder" ]]; then
     chmod u+rwx "$blocked_folder"
   fi
-  if [[ -n "${session_dir:-}" && -d "$session_dir/captures" ]]; then
-    cp "$session_dir"/captures/*.txt "$capture_dir" 2>/dev/null || true
-  fi
   "$HARNESS" stop >/dev/null 2>&1 || true
 }
 
@@ -23,16 +20,25 @@ fail_capture() {
 }
 
 capture_when_visible() {
-  local pattern="$1"
-  local label="$2"
+  local label="$1"
+  shift
   local attempts="${REPOGARDEN_OBSERVE_READY_ATTEMPTS:-40}"
   local interval_ms="${REPOGARDEN_OBSERVE_READY_INTERVAL_MS:-250}"
   local capture=""
+  local attempt pattern
+  local -a missing=()
 
   for ((attempt = 1; attempt <= attempts; attempt += 1)); do
     capture="$("$HARNESS" capture)"
-    if printf '%s\n' "$capture" | grep -Eq "$pattern"; then
-      "$HARNESS" capture "$label" >/dev/null
+    missing=()
+    for pattern in "$@"; do
+      if ! grep -Eq "$pattern" <<< "$capture"; then
+        missing+=("$pattern")
+      fi
+    done
+    if (( ${#missing[@]} == 0 )); then
+      # Save the frame we matched before the canvas can animate again.
+      printf '%s\n' "$capture" > "$capture_dir/$label.txt"
       printf '%s\n' "$capture"
       return 0
     fi
@@ -41,8 +47,19 @@ capture_when_visible() {
     fi
   done
 
+  printf 'tui-smoke: %s still missing %s\n' "$label" "${missing[*]}" >&2
   printf '%s\n' "$capture"
   return 1
+}
+
+require_capture() {
+  local label="$1"
+  shift
+  local capture
+  if ! capture="$(capture_when_visible "$label" "$@")"; then
+    fail_capture "$label did not reach the expected screen" "$capture"
+  fi
+  printf '%s\n' "$capture"
 }
 
 require_visible() {
@@ -86,6 +103,20 @@ export TMPDIR="$smoke_dir"
 trap cleanup EXIT
 
 before_status="$(GIT_OPTIONAL_LOCKS=0 git -C "$ROOT_DIR" status --porcelain=v1 --untracked-files=no)"
+
+garden_ready=(
+  '↵ resume'
+  '^[[:space:]]+! cedar[[:space:]]+branch fix ·'
+  '┃.*[^[:alnum:]_-]cedar([^[:alnum:]_-]|$)'
+  '┃.*[^[:alnum:]_-]birch([^[:alnum:]_-]|$)'
+)
+masked_garden_ready=(
+  '↵ resume'
+  '\[◐ mask\]'
+  '^[[:space:]]+! .+[[:space:]]+branch ▓{3} ·'
+  '┃.*! [[:alnum:]]'
+  '┃.*z [[:alnum:]]'
+)
 
 for dimensions in "80 24" "100 32"; do
   read -r columns rows <<< "$dimensions"
@@ -138,25 +169,17 @@ for dimensions in "80 24" "100 32"; do
     echo "tui-smoke: $size skipped unreadable subtree (chmod 000 did not deny a non-root read)"
   fi
 
-  if ! configure_capture="$(capture_when_visible \
-    "FIRST RUN|choose where your repos live|give at least one folder path" \
-    "ci-${columns}x${rows}-configure")"; then
-    fail_capture "${columns}x${rows} did not show the configure step" "$configure_capture"
-  fi
+  require_capture "ci-$size-configure" \
+    "FIRST RUN|choose where your repos live|give at least one folder path" >/dev/null
 
   "$HARNESS" send 'text:~/repos/garden' Enter
-  if ! garden_capture="$(capture_when_visible \
-    "found 2 creatures" \
-    "ci-$size-garden")"; then
-    fail_capture "$size garden did not group six checkouts into two creatures" "$garden_capture"
-  fi
-  require_visible '↵ resume' "$size garden did not expose the resume path" "$garden_capture"
-  for project in cedar birch; do
-    require_visible "(^|[^[:alnum:]_-])${project}([^[:alnum:]_-]|$)" \
-      "$size garden did not label $project" "$garden_capture"
-  done
-  grep -E 'found 2 creatures|cedar|birch' <<< "$garden_capture"
+  # The count toast can arrive before the Garden entrance and expire independently.
+  scan_capture="$(require_capture "ci-$size-scan-result" 'found 2 creatures')"
+  garden_capture="$(require_capture "ci-$size-garden" "${garden_ready[@]}")"
+  grep -F 'found 2 creatures' <<< "$scan_capture"
+  grep -E 'cedar|birch' <<< "$garden_capture"
 
+  restored_garden_ready=("${garden_ready[@]}")
   if [[ "$check_permissions" == 1 ]]; then
     warning="1 folder couldn't be read · ? for details"
     if [[ "$(grep -Fc "$warning" <<< "$garden_capture")" != 1 ]] ||
@@ -164,13 +187,12 @@ for dimensions in "80 24" "100 32"; do
       fail_capture "$size garden did not show one path-free read warning" "$garden_capture"
     fi
     "$HARNESS" send '?'
-    if ! help_capture="$(capture_when_visible 'unreadable-fixture' "ci-$size-help-unmasked")"; then
-      fail_capture "$size Help did not show the unreadable path" "$help_capture"
-    fi
+    require_capture "ci-$size-help-unmasked" 'unreadable-fixture' >/dev/null
     "$HARNESS" send Escape
-    capture_when_visible '↵ resume' "ci-$size-garden-return" >/dev/null
+    require_capture "ci-$size-garden-return" "${garden_ready[@]}" >/dev/null
     "$HARNESS" send m
-    capture_when_visible 'mask' "ci-$size-garden-mask" >/dev/null
+    require_capture "ci-$size-garden-mask" "${masked_garden_ready[@]}" >/dev/null
+    restored_garden_ready=("${masked_garden_ready[@]}")
   fi
 
   "$HARNESS" send '?'
@@ -178,9 +200,7 @@ for dimensions in "80 24" "100 32"; do
   if [[ "$check_permissions" == 1 ]]; then
     help_pattern="Folders that couldn't be read"
   fi
-  if ! help_capture="$(capture_when_visible "$help_pattern" "ci-$size-help")"; then
-    fail_capture "$size Help did not show its expected details" "$help_capture"
-  fi
+  help_capture="$(require_capture "ci-$size-help" "$help_pattern")"
   if [[ "$check_permissions" == 1 ]]; then
     require_visible '~/▓{6}' "$size Help lacked the masked path" "$help_capture"
     if grep -Fq 'unreadable-fixture' <<< "$help_capture"; then
@@ -189,17 +209,13 @@ for dimensions in "80 24" "100 32"; do
     grep -E "Folders that couldn't be read|~/▓{6}" <<< "$help_capture"
   fi
   "$HARNESS" send Escape
-  capture_when_visible '↵ resume' "ci-$size-garden-restored-focus" >/dev/null
+  require_capture "ci-$size-garden-restored-focus" "${restored_garden_ready[@]}" >/dev/null
   if [[ "$check_permissions" == 1 ]]; then
     "$HARNESS" send m
-    capture_when_visible 'cedar' "ci-$size-garden-unmask" >/dev/null
+    require_capture "ci-$size-garden-unmask" "${garden_ready[@]}" >/dev/null
   fi
   "$HARNESS" send Enter
-  if ! cue_capture="$(capture_when_visible \
-    "next move [—·] cedar-fix ·" \
-    "ci-$size-workbench")"; then
-    fail_capture "$size workbench did not resume the awake checkout" "$cue_capture"
-  fi
+  cue_capture="$(require_capture "ci-$size-workbench" 'next move [—·] cedar-fix ·')"
   if [[ "$(grep -Ec 'next move [—·]' <<< "$cue_capture")" != 1 ]]; then
     fail_capture "$size workbench did not show exactly one next move" "$cue_capture"
   fi
@@ -207,11 +223,7 @@ for dimensions in "80 24" "100 32"; do
   grep -E 'next move|switch checkout|handoff' <<< "$cue_capture"
 
   "$HARNESS" send p
-  if ! handoff_capture="$(capture_when_visible \
-    "path copied" \
-    "ci-$size-handoff")"; then
-    fail_capture "$size copy-path handoff did not confirm success" "$handoff_capture"
-  fi
+  require_capture "ci-$size-handoff" 'path copied' >/dev/null
 
   fixture_after="$(fixture_status)"
   if [[ "$fixture_after" != "$fixture_before" ]]; then
