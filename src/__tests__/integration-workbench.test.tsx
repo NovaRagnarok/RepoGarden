@@ -2,17 +2,22 @@
 // stay first: WorkbenchScreen persists notes/memory under ~/.repogarden, and
 // helpers/test-env.ts (pulled in by the harness) repoints HOME at a temp dir
 // before any persistence module loads.
-import { renderScreen, waitFor } from "./helpers/ink-harness";
+import { renderScreen, waitFor, type InkHarness } from "./helpers/ink-harness";
 
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { useState } from "react";
 
+import type { RepoCreature } from "../lib/creature";
 import { buildDemoCreatures } from "../lib/demo-roster";
 import { readEvents } from "../lib/events";
 import { loadMemory } from "../lib/memory";
 import { createNote, getNotePath, loadNotes, saveNoteBody, setActive } from "../lib/notes";
+import type { ScannedRepo } from "../lib/scanner-types";
+import { inferVibe } from "../lib/vibe";
+import { ReadyShell } from "../screens/ReadyShell";
 import { WorkbenchScreen } from "../screens/WorkbenchScreen";
 import { TEST_HOME } from "./helpers/test-env";
 
@@ -100,7 +105,9 @@ for (const size of [SMALL, SIZE]) {
       });
       const frame = harness.lastFrame();
       assert.match(frame, /next move [—·] \S+/);
+      assert.equal(frame.match(/next move [—·]/g)?.length, 1);
       assert.match(frame, /o open folder · p copy path/);
+      assert.doesNotMatch(frame, /switch checkout/);
       for (const line of frame.split("\n")) {
         assert.ok(line.length <= size.columns, `line wider than terminal: ${JSON.stringify(line)}`);
       }
@@ -115,6 +122,146 @@ for (const size of [SMALL, SIZE]) {
     }
   });
 }
+
+const projectCheckoutFixture = () => {
+  const id = "workbench-project";
+  const identity = { id, key: "example.invalid/fixture/cedar", label: "cedar" };
+  const home: ScannedRepo = {
+    ...CREATURE.scan,
+    id: "workbench-project-home",
+    name: "cedar-home",
+    path: join(TEST_HOME, "repos", "cedar-home"),
+    branch: "main",
+    isDirty: false,
+    ahead: 0,
+    lastCommitAt: "2020-01-01T00:00:00.000Z",
+  };
+  const linked: ScannedRepo = {
+    ...home,
+    id: "workbench-project-linked",
+    name: "cedar-fix",
+    path: join(TEST_HOME, "repos", "_worktrees", "cedar-fix"),
+    branch: "fix-branch",
+    isDirty: true,
+    lastCommitAt: new Date().toISOString(),
+  };
+  const project = (members: ScannedRepo[], liveliest = linked): RepoCreature => ({
+    id,
+    scan: { ...liveliest, name: identity.label },
+    memory: {},
+    vibe: inferVibe({ repo: liveliest }),
+    project: { identity, home, availableHome: home, liveliest, members, aliases: members },
+  });
+  return { id, home, linked, project };
+};
+
+test("project checkout resumes the awake worktree and switches state, handoff paths, and project notes together", async () => {
+  const { id, home, linked, project } = projectCheckoutFixture();
+  const creature = project([home, linked]);
+  const initialNotes = loadNotes(id);
+  const saved = saveNoteBody(id, initialNotes, initialNotes.index.active, "Keep the shared plan here.");
+  assert.equal(saved.outcome, "durable");
+  const opened: string[] = [];
+  const copied: string[] = [];
+  const Host = () => {
+    const [active, setActive] = useState<RepoCreature>();
+    return active ? (
+      <WorkbenchScreen
+        creature={active}
+        onClose={() => setActive(undefined)}
+        onOpenFolder={({ path }) => { opened.push(path); return true; }}
+        onCopyPath={(path) => { copied.push(path); return true; }}
+      />
+    ) : (
+      <ReadyShell
+        creatures={[creature]}
+        initialFocusId={id}
+        rootsLabel="~/repos"
+        onOpenWorkbench={setActive}
+        view="garden"
+        usageBarDisabled
+      />
+    );
+  };
+  assert.equal(creature.vibe.vibe, "awake");
+  assert.equal(inferVibe({ repo: home }).vibe, "sleepy");
+  const harness = renderScreen(<Host />, SMALL);
+  const visible = (text: string) =>
+    waitFor(() => harness.lastFrame().includes(text), { onTimeout: () => harness.lastFrame() });
+  try {
+    await visible("↵ resume");
+    harness.press("enter");
+    await visible("next move — cedar-fix ·");
+    assert.match(harness.lastFrame(), /branch fix-branch · .* · dirty · last commit just now/);
+    assert.match(harness.lastFrame(), /checkout 2\/2 · cedar-fix · \[\/\] switch checkout/);
+    harness.press("o");
+    await visible("folder opened");
+    harness.press("p");
+    await visible("path copied");
+
+    harness.press("[");
+    await visible("next move — cedar-home ·");
+    assert.match(harness.lastFrame(), /branch main · .* · clean · last commit \d+y ago/);
+    assert.equal(harness.lastFrame().match(/next move —/g)?.length, 1);
+    harness.press("o");
+    await visible("folder opened");
+    harness.press("p");
+    await visible("path copied");
+    assert.deepEqual(opened, [linked.path, home.path]);
+    assert.deepEqual(copied, [linked.path, home.path]);
+
+    harness.press("3");
+    await visible("Keep the shared plan here.");
+    harness.press("]");
+    await visible("checkout 2/2");
+    assert.match(harness.lastFrame(), /Keep the shared plan here\./);
+    assert.equal(loadNotes(id).bodies[initialNotes.index.active], "Keep the shared plan here.");
+  } finally {
+    harness.unmount();
+  }
+});
+
+test("project checkout stays reachable beyond the terminal rows and falls back to home when removed", async () => {
+  const { home, linked, project } = projectCheckoutFixture();
+  const others = Array.from({ length: SMALL.rows + 1 }, (_, index) => ({
+    ...home,
+    id: `extra-${index + 1}`,
+    name: `extra-${index + 1}`,
+    path: join(TEST_HOME, "repos", `extra-${index + 1}`),
+  }));
+  const members = [home, linked, ...others];
+  const opened: string[] = [];
+  const screen = (current: RepoCreature) => (
+    <WorkbenchScreen
+      creature={current}
+      onClose={() => {}}
+      onOpenFolder={({ path }) => { opened.push(path); return true; }}
+    />
+  );
+  const harness = renderScreen(screen(project(members)), SMALL);
+  const selected = (position: number, checkout: ScannedRepo, count = members.length) =>
+    waitFor(() => harness.lastFrame().includes(`checkout ${position}/${count} · ${checkout.name}`), {
+      onTimeout: () => harness.lastFrame(),
+    });
+  try {
+    await selected(2, linked);
+    for (const [index, checkout] of others.entries()) {
+      harness.press("]");
+      await selected(index + 3, checkout);
+    }
+    assert.match(harness.lastFrame(), /next move — extra-25 ·/);
+    harness.rerender(screen(project(members.slice(0, -1))));
+    await selected(1, home, members.length - 1);
+    assert.match(harness.lastFrame(), /next move — cedar-home ·/);
+    harness.press("o");
+    await waitFor(() => opened.length === 1);
+    assert.deepEqual(opened, [home.path]);
+    harness.rerender(screen(project(members)));
+    await selected(1, home);
+  } finally {
+    harness.unmount();
+  }
+});
 
 test("Workbench keeps repository updates in the user's external git workflow", async () => {
   const harness = renderScreen(
@@ -246,6 +393,14 @@ test("ctrl+2 switches PORTRAIT → NOTES and ctrl+1 switches back", async () => 
   }
 });
 
+const waitForNotesEditor = async (harness: InkHarness) => {
+  await waitFor(() => harness.lastFrame().includes("ctrl+1 portrait"), {
+    onTimeout: () => harness.lastFrame(),
+  });
+  // Ink can paint the notes footer before the editor focus effect runs.
+  await new Promise<void>((resolve) => setTimeout(resolve, 40));
+};
+
 test("failed explicit saves keep tab, palette, mode, and close transitions retryable", async () => {
   const creature = creatureForPersistenceTest("workbench-body-write-fail");
   const initial = loadNotes(creature.id);
@@ -266,9 +421,7 @@ test("failed explicit saves keep tab, palette, mode, and close transitions retry
       onTimeout: () => harness.lastFrame(),
     });
     harness.press("2", { ctrl: true });
-    await waitFor(() => harness.lastFrame().includes("ctrl+1 portrait"), {
-      onTimeout: () => harness.lastFrame(),
-    });
+    await waitForNotesEditor(harness);
 
     harness.press("x");
     await waitFor(() => harness.lastFrame().includes("│ x"), {
@@ -329,9 +482,7 @@ test("index-write failure stays dirty and Ctrl+S retries the index write", async
       onTimeout: () => harness.lastFrame(),
     });
     harness.press("2", { ctrl: true });
-    await waitFor(() => harness.lastFrame().includes("ctrl+1 portrait"), {
-      onTimeout: () => harness.lastFrame(),
-    });
+    await waitForNotesEditor(harness);
 
     harness.press("y");
     await waitFor(() => harness.lastFrame().includes("│ y"), {
@@ -385,9 +536,7 @@ test("idle autosave reports a body-write failure and keeps the editor unsaved", 
       onTimeout: () => harness.lastFrame(),
     });
     harness.press("2", { ctrl: true });
-    await waitFor(() => harness.lastFrame().includes("ctrl+1 portrait"), {
-      onTimeout: () => harness.lastFrame(),
-    });
+    await waitForNotesEditor(harness);
     harness.press("z");
 
     await waitFor(() => harness.lastFrame().includes("not saved · local note write failed"), {
@@ -422,9 +571,7 @@ test("blocker success waits for the durable legacy-memory mirror and can be retr
       onTimeout: () => harness.lastFrame(),
     });
     harness.press("2", { ctrl: true });
-    await waitFor(() => harness.lastFrame().includes("ctrl+1 portrait"), {
-      onTimeout: () => harness.lastFrame(),
-    });
+    await waitForNotesEditor(harness);
     harness.press("b");
     await waitFor(() => harness.lastFrame().includes("│ b"), {
       onTimeout: () => harness.lastFrame(),

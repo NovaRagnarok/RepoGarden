@@ -536,3 +536,34 @@ bounded refresh batches as earlier issues leave the queue.
   Enter launch the file browser would skip RepoGarden's local memory context.
 - `scripts/tui-smoke.sh` now captures configuration, Garden focus, next-move,
   and handoff stages at 80×24 and 100×32, with a before/after git-status guard.
+
+## 2026-11-28 — One creature per project
+
+- **Identity.** Resolve Git's common directory and read the origin once per
+  common directory during a scan. For network origins, the key is the
+  lowercased host, namespace, and project name after stripping the transport,
+  credentials, trailing slash, and `.git`. Other origins use the common
+  directory's real path. A namespaced digest of the key seeds both project
+  identity and the sprite. The raw origin stays out of persisted state.
+- **Home and notes.** The initial home is a main checkout under a scan root
+  when available, then selected by shortest path and lexical order. The home
+  is sticky. New notes, blockers, and visits use its legacy ID. Other
+  checkouts' notes remain readable and editable in their original stores by
+  source and note ID. Migrating them would create a second write path and
+  risk losing or conflating independently written notes and blockers.
+- **Resume.** The liveliest checkout drives the Garden cue and opens first in
+  Workbench. Switching updates the portrait and both handoff actions, while
+  the project keeps its notes and identity. A removed selection falls back
+  to the available home.
+- **Partial scans.** A completed traversal records its root and failed
+  subtrees. Any complete covering traversal can prove a checkout absent.
+  If every covering traversal failed at the checkout or an ancestor, the
+  prior checkout survives in membership, cache, and snapshot. Streaming,
+  observer, and export reads never prove absence.
+- **Delivery.** Two PRs kept grouping, notes, and scan coverage under the
+  same inventory contract, then added the Workbench handoff and integrated
+  smoke on that contract. A third PR would have split verification of state
+  that the inventory must reconcile together.
+- **Owner-scale receipt.** On PR #100, grouping reduced 180 creatures and
+  23 pages to 103 creatures and 13 pages. Ten of 19 projects with a commit
+  in the last seven days appeared on pages 1–3.

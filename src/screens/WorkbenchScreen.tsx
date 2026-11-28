@@ -44,6 +44,8 @@ import {
   buildPortraitModel,
   cyclePortraitSection,
   PORTRAIT_SECTIONS,
+  portraitForCheckout,
+  relativeAgeLabel,
   sectionItemCount,
   sectionLabel,
   sectionPageSize,
@@ -52,6 +54,7 @@ import {
   type PortraitSeverity,
 } from "@/lib/portrait";
 import { tildify } from "@/lib/scanner";
+import type { ScannedRepo } from "@/lib/scanner-types";
 import { getTerminalLayout } from "@/lib/responsive-layout";
 import { creatureCharSize, type CreatureSizeCohort } from "@/lib/sprite";
 import { vibeGlyph } from "@/lib/vibe";
@@ -61,7 +64,8 @@ export interface WorkbenchScreenProps {
   creature: RepoCreature;
   onClose: () => void;
   /** External handoff owned by the app; never mutates the repository. */
-  onOpenFolder?: () => boolean | Promise<boolean>;
+  onOpenFolder?: (checkout: ScannedRepo) => boolean | Promise<boolean>;
+  onCopyPath?: (path: string) => boolean;
   usageBarDisabled?: boolean;
   /** Cohort the creature belongs to, used for cohort-aware (rank-based)
    *  sizing of the workbench sprite. When omitted the sprite falls back to
@@ -91,6 +95,7 @@ export const WorkbenchScreen = ({
   creature,
   onClose,
   onOpenFolder,
+  onCopyPath = writeToSystemClipboard,
   usageBarDisabled = true,
   sizeCohort,
 }: WorkbenchScreenProps) => {
@@ -146,15 +151,28 @@ export const WorkbenchScreen = ({
   );
   const dirty = (notes.bodies[activeId] ?? "") !== editor;
 
+  const { project } = creature;
+  const checkouts = project?.members ?? [creature.scan];
+  const [checkoutPath, setCheckoutPath] = useState(() => project?.liveliest.path ?? creature.scan.path);
+  const checkout = checkouts.find(({ path }) => path === checkoutPath) ?? project?.availableHome ?? creature.scan;
+  const checkoutIndex = checkouts.indexOf(checkout);
+  const canSwitchCheckout = checkouts.length > 1;
+  const showCheckoutPicker = canSwitchCheckout && workbenchMode === "portrait";
+  const checkoutName = canSwitchCheckout ? clampText(checkout.name, 28) : undefined;
+  const portraitCreature = useMemo(() => portraitForCheckout(creature, checkout), [creature, checkout]);
   const portraitSection = PORTRAIT_SECTIONS[portraitSectionIndex] ?? "overview";
   const portraitModel = useMemo(
-    () => buildPortraitModel(creature, notes, portraitEvents),
-    [creature, notes, portraitEvents]
+    () => buildPortraitModel(portraitCreature, notes, portraitEvents),
+    [portraitCreature, notes, portraitEvents]
   );
 
   useEffect(() => {
     setPortraitScrollOffset(0);
-  }, [portraitSection, portraitDetailsOpen]);
+  }, [portraitSection, portraitDetailsOpen, checkout.path]);
+
+  useEffect(() => {
+    if (checkoutPath !== checkout.path) setCheckoutPath(checkout.path);
+  }, [checkoutPath, checkout.path]);
 
   const fullWidth = Math.max(20, columns - 2);
 
@@ -492,23 +510,23 @@ export const WorkbenchScreen = ({
   }, []);
 
   const copyPortraitSummary = useCallback(() => {
-    const text = buildPortraitClipboardText(creature, portraitModel);
+    const text = buildPortraitClipboardText(portraitCreature, portraitModel);
     const ok = writeToSystemClipboard(text);
     setUiMode({
       kind: "status",
       message: ok ? "portrait copied" : "could not copy portrait",
       variant: ok ? "success" : "warning",
     });
-  }, [creature, portraitModel]);
+  }, [portraitCreature, portraitModel]);
 
   const copyRepoPath = useCallback(() => {
-    const ok = writeToSystemClipboard(creature.scan.path);
+    const ok = onCopyPath(checkout.path);
     setUiMode({
       kind: "status",
       message: ok ? "path copied" : "could not copy path",
       variant: ok ? "success" : "warning",
     });
-  }, [creature.scan.path]);
+  }, [checkout.path, onCopyPath]);
 
   const openRepoFolder = useCallback(() => {
     if (!onOpenFolder) {
@@ -519,7 +537,8 @@ export const WorkbenchScreen = ({
       });
       return;
     }
-    void Promise.resolve(onOpenFolder())
+    void Promise.resolve()
+      .then(() => onOpenFolder(checkout))
       .then((opened) => {
         setUiMode({
           kind: "status",
@@ -534,7 +553,7 @@ export const WorkbenchScreen = ({
           variant: "warning",
         });
       });
-  }, [onOpenFolder]);
+  }, [checkout, onOpenFolder]);
 
   const handlePortraitEnter = useCallback(() => {
     if (portraitSection === "notes") {
@@ -574,7 +593,8 @@ export const WorkbenchScreen = ({
   // Tab columns start at outer paddingX=1 (col 2) and lay out left-to-right
   // with TAB_GUTTER=1 between each.
   const spriteCharH = creatureCharSize(creature.scan, undefined, sizeCohort).charH;
-  const headerRows = isCompact ? 3 : Math.max(spriteCharH, 3);
+  const identityRows = showCheckoutPicker ? 4 : 3;
+  const headerRows = isCompact ? identityRows : Math.max(spriteCharH, identityRows);
   // Mode toggle row position (1-indexed). Same for both wide and narrow.
   const toggleTop = headerRows + 3;
   const toggleBottom = toggleTop + (isCompact ? 0 : 2);
@@ -722,6 +742,16 @@ export const WorkbenchScreen = ({
     }
 
     if (workbenchMode === "portrait") {
+      if (canSwitchCheckout && (input === "[" || input === "]")) {
+        const direction = input === "[" ? -1 : 1;
+        setCheckoutPath((currentPath) => {
+          const index = checkouts.findIndex(({ path }) => path === currentPath);
+          const nextIndex = ((index < 0 ? checkoutIndex : index) + direction + checkouts.length) % checkouts.length;
+          return checkouts[nextIndex].path;
+        });
+        return;
+      }
+
       const numericSection = Number.parseInt(input, 10);
       if (Number.isInteger(numericSection) && numericSection >= 1 && numericSection <= PORTRAIT_SECTIONS.length) {
         setPortraitSectionIndex(numericSection - 1);
@@ -754,7 +784,7 @@ export const WorkbenchScreen = ({
       }
       if (key.pageDown) {
         const pageSize = sectionPageSize(portraitSection, portraitDetailsOpen);
-        const total = sectionItemCount(portraitSection, portraitModel, creature);
+        const total = sectionItemCount(portraitSection, portraitModel, portraitCreature);
         if (pageSize > 0 && total > pageSize) {
           const maxOffset = Math.max(0, total - pageSize);
           setPortraitScrollOffset((offset) => Math.min(maxOffset, offset + pageSize));
@@ -1165,15 +1195,22 @@ export const WorkbenchScreen = ({
             <Text bold color={theme.colors.primary}>
               {creature.scan.name}
             </Text>
+            {showCheckoutPicker ? (
+              <Text wrap="truncate-end">
+                {`checkout ${checkoutIndex + 1}/${checkouts.length} · ${checkoutName} · [/] switch checkout`}
+              </Text>
+            ) : null}
             <Text wrap="truncate-end">
-              {creature.scan.branch ? `branch ${creature.scan.branch} · ` : ""}
-              {creature.scan.primaryLanguage ?? "?"}
-              {creature.vibe.daysSinceCommit !== undefined
-                ? ` · ${creature.vibe.daysSinceCommit}d ago`
-                : ""}
+              {checkout.branch ? `branch ${checkout.branch} · ` : ""}
+              {checkout.primaryLanguage ?? "?"}
+              {canSwitchCheckout
+                ? ` · ${checkout.isDirty ? "dirty" : "clean"} · last commit ${relativeAgeLabel(checkout.lastCommitAt)}`
+                : creature.vibe.daysSinceCommit !== undefined
+                  ? ` · ${creature.vibe.daysSinceCommit}d ago`
+                  : ""}
             </Text>
             <Text dimColor color={theme.colors.mutedForeground} wrap="truncate-end">
-              {tildify(creature.scan.path)}
+              {tildify(checkout.path)}
             </Text>
           </Box>
         </Box>
@@ -1238,7 +1275,8 @@ export const WorkbenchScreen = ({
           The dirty-changes and recent-commits panels live here (not in NOTES). */}
       {workbenchMode === "portrait" ? (
         <PortraitMode
-          creature={creature}
+          creature={portraitCreature}
+          checkoutName={checkoutName}
           fullWidth={fullWidth}
           model={portraitModel}
           activeSection={portraitSection}
@@ -1595,6 +1633,7 @@ const ActionRow = ({ uiMode, dirty, cursor, charCount }: ActionRowProps) => {
 
 interface PortraitModeProps {
   creature: RepoCreature;
+  checkoutName?: string;
   fullWidth: number;
   model: PortraitModel;
   activeSection: PortraitSectionId;
@@ -1660,6 +1699,7 @@ const statusLabel = (status: { staged: boolean; unstaged: boolean; untracked: bo
 
 const PortraitMode = ({
   creature,
+  checkoutName,
   fullWidth,
   model,
   activeSection,
@@ -1672,6 +1712,8 @@ const PortraitMode = ({
   const scoreColor = severityColor(model.score.severity, theme);
   const panelWidth = Math.max(20, fullWidth);
   const innerWidth = Math.max(20, fullWidth - 6);
+  const checkoutCue = checkoutName ? `${checkoutName} · ` : "";
+  const handoff = "handoff — o open folder · p copy path";
   const dirtyFiles = creature.scan.dirtyFiles ?? [];
   const totalDirtyFiles = creature.scan.dirtyFileCount ?? dirtyFiles.length ?? model.changes.length;
   const commitSparkData =
@@ -1707,11 +1749,11 @@ const PortraitMode = ({
           const nextMove = model.actions[0];
           return nextMove
             ? [
-                `next move — ${nextMove.title}`,
+                `next move — ${checkoutCue}${nextMove.title}`,
                 nextMove.detail,
-                "handoff — o open folder · p copy path",
+                handoff,
               ]
-            : ["no next move available", "handoff — o open folder · p copy path"];
+            : ["no next move available", handoff];
         }
       }
     })();
@@ -1742,7 +1784,7 @@ const PortraitMode = ({
             ? model.score.reasons.join(" · ")
             : creature.vibe.reason)}
         </Text>
-        <Box paddingTop={1}>
+        <Box paddingTop={1} flexShrink={checkoutName ? 0 : undefined}>
           <Panel title={sectionLabel(activeSection)} paddingY={0} width={panelWidth}>
             {compactRows.map((row, index) => (
               <Text key={`${activeSection}-${index}`} wrap="truncate-end">
@@ -1751,11 +1793,13 @@ const PortraitMode = ({
             ))}
           </Panel>
         </Box>
-        <Box paddingTop={1}>
-          <Text dimColor color={theme.colors.mutedForeground} wrap="truncate-end">
-            {`section ${PORTRAIT_SECTIONS.indexOf(activeSection) + 1}/${PORTRAIT_SECTIONS.length} · ${clampText(tildify(creature.scan.path), Math.max(20, fullWidth - 8))}`}
-          </Text>
-        </Box>
+        {checkoutName ? null : (
+          <Box paddingTop={1}>
+            <Text dimColor color={theme.colors.mutedForeground} wrap="truncate-end">
+              {`section ${PORTRAIT_SECTIONS.indexOf(activeSection) + 1}/${PORTRAIT_SECTIONS.length} · ${clampText(tildify(creature.scan.path), Math.max(20, fullWidth - 8))}`}
+            </Text>
+          </Box>
+        )}
       </Box>
     );
   }
@@ -2117,24 +2161,27 @@ const PortraitMode = ({
         </Box>
       ) : null}
 
-      <Box paddingTop={1} flexShrink={0}>
+      <Box paddingTop={1} flexShrink={0} flexDirection="column">
         <Alert
           variant={model.actions[0]?.severity ?? model.score.severity}
-          title={`next move · ${model.actions[0]?.title ?? "nothing urgent"}`}
+          title={`next move · ${checkoutCue}${model.actions[0]?.title ?? "nothing urgent"}`}
           bordered={false}
           paddingX={0}
         >
           {model.actions[0]?.detail ?? "clean working tree, no obvious blocker, no action required"}
         </Alert>
+        {checkoutName ? <Text dimColor>{handoff}</Text> : null}
       </Box>
 
       <Box paddingTop={1} flexShrink={0}>{renderSection()}</Box>
 
-      <Box paddingTop={1}>
-        <Text dimColor color={theme.colors.mutedForeground} wrap="truncate-end">
-          {`section ${PORTRAIT_SECTIONS.indexOf(activeSection) + 1}/${PORTRAIT_SECTIONS.length} · ${detailsOpen ? "details on" : "details off"} · ${clampText(tildify(creature.scan.path), Math.max(20, fullWidth - 8))}`}
-        </Text>
-      </Box>
+      {checkoutName ? null : (
+        <Box paddingTop={1}>
+          <Text dimColor color={theme.colors.mutedForeground} wrap="truncate-end">
+            {`section ${PORTRAIT_SECTIONS.indexOf(activeSection) + 1}/${PORTRAIT_SECTIONS.length} · ${detailsOpen ? "details on" : "details off"} · ${clampText(tildify(creature.scan.path), Math.max(20, fullWidth - 8))}`}
+          </Text>
+        </Box>
+      )}
     </Box>
   );
 };
