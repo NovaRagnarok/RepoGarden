@@ -1,13 +1,18 @@
-import type { ScannedRepo } from "@/lib/scanner";
-import { inspectRepo, inspectRepoLight } from "@/lib/scanner";
-import type { ProjectMemory } from "@/lib/memory";
-import { loadMemory } from "@/lib/memory";
+import { inspectRepo, inspectRepoLight, retainsUnseenCheckout } from "@/lib/scanner";
+import type { ProjectCheckouts, ProjectHome, ScanCoverage, ScannedRepo } from "@/lib/scanner-types";
+import {
+  loadCheckoutMemory,
+  loadProjectHomes,
+  saveProjectHomes,
+  type ProjectMemory,
+} from "@/lib/memory";
 import {
   appendEvent,
   loadEventsMeta,
   loadScanSnapshot,
   saveEventsMeta,
   saveScanSnapshot,
+  type CheckoutSnapshot,
   type SnapEntry,
 } from "@/lib/events";
 import { inferVibe, type VibeResult } from "@/lib/vibe";
@@ -17,26 +22,77 @@ export interface RepoCreature {
   scan: ScannedRepo;
   memory: ProjectMemory;
   vibe: VibeResult;
+  project?: ProjectCheckouts;
 }
 
 export const buildCreature = (scan: ScannedRepo, now: Date = new Date()): RepoCreature => {
-  const memory = loadMemory(scan.id);
+  const memory = loadCheckoutMemory(scan.id);
   const vibe = inferVibe({ repo: scan, memory, now });
   return { id: scan.id, scan, memory, vibe };
 };
 
+const vibeOrder = { awake: 0, happy: 1, stuck: 2, sleepy: 3 } as const;
+
+const compareVibes = (left: RepoCreature, right: RepoCreature): number =>
+  vibeOrder[left.vibe.vibe] - vibeOrder[right.vibe.vibe];
+
+const comparePaths = (left: ScannedRepo, right: ScannedRepo): number =>
+  left.path < right.path ? -1 : left.path > right.path ? 1 : 0;
+
+const compareHomes = (left: ScannedRepo, right: ScannedRepo): number =>
+  Number(Boolean(right.isMainCheckout)) - Number(Boolean(left.isMainCheckout)) ||
+  left.path.length - right.path.length || comparePaths(left, right);
+
+const checkoutAlias = ({ id, path }: ScannedRepo) => ({ id, path });
+
+const groupProject = (
+  members: ScannedRepo[],
+  prior: ProjectHome | undefined,
+  now: Date
+): RepoCreature => {
+  const ordered = [...members].sort(compareHomes);
+  const identity = ordered[0].project!;
+  const home = prior?.home ?? checkoutAlias(ordered[0]);
+  const availableHome = ordered.find((member) => member.path === home.path) ?? ordered[0];
+  const aliases = new Map((prior?.aliases ?? [home]).map((alias) => [alias.path, alias]));
+  for (const member of ordered) aliases.set(member.path, checkoutAlias(member));
+  const ranked = ordered.map((member) => buildCreature(member, now)).sort((left, right) =>
+    // A failed inspection carries no activity evidence.
+    Number(Boolean(left.scan.scanError)) - Number(Boolean(right.scan.scanError)) ||
+    compareVibes(left, right) ||
+    (Date.parse(right.scan.lastCommitAt ?? "") || 0) - (Date.parse(left.scan.lastCommitAt ?? "") || 0) ||
+    comparePaths(left.scan, right.scan)
+  );
+  const { scan: liveliest, vibe } = ranked[0];
+  return {
+    id: identity.id,
+    scan: { ...liveliest, name: identity.label },
+    memory: loadCheckoutMemory(home.id),
+    vibe,
+    project: { identity, home, aliases: [...aliases.values()], members: ordered, availableHome, liveliest },
+  };
+};
+
+export const creatureMembers = (creatures: RepoCreature[]): ScannedRepo[] =>
+  creatures.flatMap((creature) => creature.project?.members ?? [creature.scan]);
+
 const BACKFILL_COMMIT_CAP = 20;
 
 interface ReconcileOptions {
-  /**
-   * When true, snapshot entries for repos absent from `creatures` are
-   * preserved instead of pruned, and the first-run backfill is skipped.
-   * Use when the scan is known to be partial (e.g., one configured root
-   * errored or was unmounted), so repos from the missing root don't look
-   * "new" on the next clean scan.
-   */
   preserveMissing?: boolean;
+  coverage?: ScanCoverage[];
+  maxDepth?: number;
 }
+
+const scanBaseline = (scan: ScannedRepo): CheckoutSnapshot => ({
+  branch: scan.branch,
+  latestCommitSha: scan.lastCommitSha,
+});
+
+const keepUnseen = (path: string, options: ReconcileOptions): boolean =>
+  options.coverage
+    ? retainsUnseenCheckout(path, options.coverage, options.maxDepth ?? 4)
+    : options.preserveMissing === true;
 
 /**
  * Diff the current creatures against the persisted scan snapshot and emit
@@ -53,63 +109,50 @@ const reconcileWithSnapshot = (
   const meta = loadEventsMeta();
   const snapshot = loadScanSnapshot();
 
-  if (!meta.seeded) {
-    // Skip seeding when we don't have a representative repo set:
-    // an empty scan (wrong/unmounted folder picked at onboarding) or a
-    // partial scan (one root failed). Marking seeded=true here would lose
-    // the first-time recent-commit backfill when real repos later appear.
-    if (creatures.length === 0 || options.preserveMissing) return;
+  const hasLegacyBaseline = Object.keys(snapshot).length > 0;
+  if (!meta.seeded && !hasLegacyBaseline) {
+    if (creatures.length === 0 || options.preserveMissing ||
+        options.coverage?.some(({ failedSubtrees }) => failedSubtrees.length > 0)) return;
 
-    // One-time backfill: emit repo-added + recent commits for every creature.
+    const seeded: Record<string, SnapEntry> = {};
     for (const creature of creatures) {
-      const { scan } = creature;
-      const repoTs =
-        scan.recentCommits && scan.recentCommits.length > 0
-          ? scan.recentCommits[scan.recentCommits.length - 1].committedAt ?? now
-          : now;
-
+      const { scan, id } = creature;
+      const commits = (scan.recentCommits ?? []).slice(-BACKFILL_COMMIT_CAP);
       appendEvent({
-        ts: repoTs,
-        repoId: scan.id,
+        ts: commits.at(-1)?.committedAt ?? now,
+        repoId: id,
         repoName: scan.name,
         kind: "repo-added",
         payload: { path: scan.path },
       });
-
-      const commits = (scan.recentCommits ?? []).slice(-BACKFILL_COMMIT_CAP);
-      // Emit in chronological order (oldest first).
-      for (const commit of commits) {
+      for (const commit of [...commits].reverse()) {
         appendEvent({
           ts: commit.committedAt ?? now,
-          repoId: scan.id,
+          repoId: id,
           repoName: scan.name,
           kind: "commit",
-          payload: {
-            sha: commit.sha,
-            shortSha: commit.shortSha,
-            subject: commit.subject,
-          },
+          payload: { sha: commit.sha, shortSha: commit.shortSha, subject: commit.subject },
         });
       }
-    }
-
-    // Save the snapshot before marking as seeded.
-    const newSnap: Record<string, SnapEntry> = {};
-    for (const creature of creatures) {
-      newSnap[creature.id] = {
+      seeded[id] = {
         vibe: creature.vibe.vibe,
-        branch: creature.scan.branch,
-        latestCommitSha: creature.scan.lastCommitSha,
+        ...scanBaseline(scan),
         mood: creature.vibe.mood,
+        ...(creature.project ? {
+          members: Object.fromEntries(creature.project.members.filter((member) => !member.scanError)
+            .map((member) => [member.path, scanBaseline(member)])),
+        } : {}),
       };
     }
-    saveScanSnapshot(newSnap);
+    saveScanSnapshot(seeded);
     saveEventsMeta({ seeded: true, seededAt: now });
     return;
   }
 
   // Normal reconcile: diff against snapshot.
   const nextSnap: Record<string, SnapEntry> = {};
+  const representedPaths = new Set(creatureMembers(creatures).map(({ path }) => path));
+  const migratedAliases = new Set<string>();
   // Confidence floor and per-repo cool-off for mood-changed events.
   // The cool-off prevents same-day mood flickers (a single push flipping a
   // repo proud→content→proud) from spamming the journal — mood signals
@@ -119,15 +162,30 @@ const reconcileWithSnapshot = (
   const nowMs = new Date(now).getTime();
 
   for (const creature of creatures) {
-    const { scan } = creature;
-    const prev = snapshot[creature.id];
+    const { scan, id, project } = creature;
+    const aliasBaselines = new Map(project?.aliases.map((alias) => {
+      migratedAliases.add(alias.id);
+      return [alias.path, snapshot[alias.id]];
+    }));
+    const prev = snapshot[id] ?? [...aliasBaselines.values()].find(Boolean);
+    const members = project ? { ...snapshot[id]?.members } : undefined;
+    if (members) {
+      for (const path of Object.keys(members)) {
+        if (representedPaths.has(path) || !keepUnseen(path, options)) delete members[path];
+      }
+      for (const [path, old] of aliasBaselines) {
+        if (old && !representedPaths.has(path) && keepUnseen(path, options)) {
+          members[path] ??= { branch: old.branch, latestCommitSha: old.latestCommitSha };
+        }
+      }
+    }
     let nextMoodAt: string | undefined;
 
     if (!prev) {
       // New repo — not seen before.
       appendEvent({
         ts: now,
-        repoId: scan.id,
+        repoId: id,
         repoName: scan.name,
         kind: "repo-added",
         payload: { path: scan.path },
@@ -137,7 +195,7 @@ const reconcileWithSnapshot = (
       if (prev.vibe !== creature.vibe.vibe) {
         appendEvent({
           ts: now,
-          repoId: scan.id,
+          repoId: id,
           repoName: scan.name,
           kind: "vibe-changed",
           payload: { from: prev.vibe, to: creature.vibe.vibe, reason: creature.vibe.reason },
@@ -168,7 +226,7 @@ const reconcileWithSnapshot = (
       ) {
         appendEvent({
           ts: now,
-          repoId: scan.id,
+          repoId: id,
           repoName: scan.name,
           kind: "mood-changed",
           payload: {
@@ -181,65 +239,73 @@ const reconcileWithSnapshot = (
       } else {
         nextMoodAt = prev.moodAt;
       }
+    }
 
-      // Branch switch
-      if (prev.branch !== undefined && scan.branch !== undefined && prev.branch !== scan.branch) {
+    // An arriving checkout establishes its own baseline. Branch and HEAD
+    // deltas always compare with that checkout, even when another drives the cue.
+    const seenCommits = new Set(Object.values(snapshot[id]?.members ?? {})
+      .map((member) => member.latestCommitSha));
+    for (const member of project?.members ?? [scan]) {
+      const old = project ? snapshot[id]?.members?.[member.path] ?? aliasBaselines.get(member.path) : prev;
+      if (member.scanError) {
+        if (members && old) members[member.path] = {
+          branch: old.branch, latestCommitSha: old.latestCommitSha,
+        };
+        continue;
+      }
+      if (members) members[member.path] = scanBaseline(member);
+      if (!old) continue;
+      if (old.branch !== undefined && member.branch !== undefined && old.branch !== member.branch) {
         appendEvent({
           ts: now,
-          repoId: scan.id,
+          repoId: id,
           repoName: scan.name,
           kind: "branch-switched",
-          payload: { from: prev.branch, to: scan.branch },
+          payload: { from: old.branch, to: member.branch, ...(project ? { path: member.path } : {}) },
         });
       }
+      if (old.latestCommitSha === member.lastCommitSha) continue;
 
-      // New commits since last snapshot — find commits newer than latestCommitSha.
-      if (scan.recentCommits && scan.recentCommits.length > 0) {
-        const prevSha = prev.latestCommitSha;
-        let newCommits = scan.recentCommits;
-        if (prevSha) {
-          const cutoffIdx = scan.recentCommits.findIndex((c) => c.sha === prevSha);
-          if (cutoffIdx >= 0) {
-            // Commits before cutoffIdx are newer (most-recent-first ordering from git log).
-            newCommits = scan.recentCommits.slice(0, cutoffIdx);
-          }
-          // If prevSha not found in the window, all visible commits are "new" — emit them.
-        }
-        // Emit in chronological order (oldest first = reversed).
-        for (const commit of [...newCommits].reverse()) {
-          appendEvent({
-            ts: commit.committedAt ?? now,
-            repoId: scan.id,
-            repoName: scan.name,
-            kind: "commit",
-            payload: {
-              sha: commit.sha,
-              shortSha: commit.shortSha,
-              subject: commit.subject,
-            },
-          });
-        }
+      const recent = member.recentCommits ?? [];
+      const cutoff = recent.findIndex((commit) => commit.sha === old.latestCommitSha);
+      const commits = cutoff < 0 ? recent : recent.slice(0, cutoff);
+      for (const commit of [...commits].reverse()) {
+        if (seenCommits.has(commit.sha)) continue;
+        seenCommits.add(commit.sha);
+        appendEvent({
+          ts: commit.committedAt ?? now,
+          repoId: id,
+          repoName: scan.name,
+          kind: "commit",
+          payload: { sha: commit.sha, shortSha: commit.shortSha, subject: commit.subject },
+        });
       }
     }
 
-    nextSnap[creature.id] = {
+    nextSnap[id] = {
       vibe: creature.vibe.vibe,
-      branch: creature.scan.branch,
-      latestCommitSha: creature.scan.lastCommitSha,
+      ...scanBaseline(scan),
       mood: creature.vibe.mood,
       moodAt: nextMoodAt,
+      ...(members ? { members } : {}),
     };
   }
 
-  if (options.preserveMissing) {
-    // Carry over entries for repos absent from this scan (likely from a
-    // failed root). Without this they'd be pruned and look "new" next time.
-    for (const [id, entry] of Object.entries(snapshot)) {
-      if (!(id in nextSnap)) nextSnap[id] = entry;
+  for (const [id, entry] of Object.entries(snapshot)) {
+    if (id in nextSnap || migratedAliases.has(id)) continue;
+    if (entry.members) {
+      const survivors = Object.entries(entry.members).filter(([path]) =>
+        !representedPaths.has(path) && keepUnseen(path, options)
+      );
+      if (survivors.length > 0) nextSnap[id] = { ...entry, members: Object.fromEntries(survivors) };
+    } else if (options.preserveMissing || options.coverage?.some(({ failedSubtrees }) => failedSubtrees.length)) {
+      // A legacy snapshot without a path cannot prove absence on its own.
+      nextSnap[id] = entry;
     }
   }
 
   saveScanSnapshot(nextSnap);
+  if (!meta.seeded) saveEventsMeta({ seeded: true, seededAt: now });
 };
 
 /**
@@ -280,82 +346,31 @@ export const refreshCreaturesLight = (
   creatures: RepoCreature[],
   dependencies: CreatureRefreshDependencies = defaultCreatureRefreshDependencies
 ): RepoCreature[] => {
-  let anyHeavyChange = false;
-  let anyLightChange = false;
-  const nextScans: ScannedRepo[] = creatures.map((c) => c.scan);
-
-  for (let i = 0; i < creatures.length; i++) {
-    const creature = creatures[i];
-    const probe = dependencies.inspectRepoLight(creature.scan.path);
-    if (!probe) continue; // repo vanished — leave the stale scan, full rescan will clean up
-
-    if (probe.headSha && probe.headSha !== creature.scan.lastCommitSha) {
-      // HEAD moved — pay the cost of a full inspect for this one repo so
-      // recentCommits / lastCommitSubject / sparkline pick up the new commit.
-      const fresh = dependencies.inspectRepo(creature.scan.path);
-      // A transient incremental failure is not new repository evidence. Keep
-      // the prior creature and snapshot baseline so recovery cannot manufacture
-      // vibe/branch/repo-added history from an error-shaped scan.
-      if (!canReplaceIncrementalBaseline(creature.scan, fresh)) continue;
-      nextScans[i] = fresh;
-      anyHeavyChange = true;
-      continue;
+  let changed = false;
+  const scans = creatureMembers(creatures).map((prior) => {
+    const probe = dependencies.inspectRepoLight(prior.path);
+    if (!probe) return prior;
+    if (probe.headSha && probe.headSha !== prior.lastCommitSha) {
+      const fresh = dependencies.inspectRepo(prior.path, { prior });
+      if (!canReplaceIncrementalBaseline(prior, fresh)) return prior;
+      changed = true;
+      return keepGitHubMetadata(prior, fresh);
     }
-
-    const prev = creature.scan;
-    const same =
-      prev.isDirty === probe.isDirty &&
-      prev.ahead === probe.ahead &&
-      prev.behind === probe.behind &&
-      prev.branch === probe.branch;
-    if (same) continue;
-
-    nextScans[i] = {
-      ...prev,
-      branch: probe.branch ?? prev.branch,
-      ahead: probe.ahead,
-      behind: probe.behind,
-      isDirty: probe.isDirty,
-    };
-    anyLightChange = true;
-  }
-
-  if (anyHeavyChange) {
-    // Heavy change went through inspectRepo for at least one repo → run
-    // the full enrich path so reconcileWithSnapshot fires and journal
-    // events accumulate. This is an incremental refresh of the current
-    // registry, not proof that every configured root was inventoried, so
-    // retain snapshot entries that are currently absent from the registry.
-    return enrichScans(nextScans, { preserveMissing: true });
-  }
-
-  if (!anyLightChange) return creatures;
-
-  // Light-only changes: rebuild creatures from the cheap-updated scans
-  // without touching the snapshot. Vibe recomputes naturally because
-  // buildCreature reads from scan.
-  const now = new Date();
-  return nextScans.map((scan, i) => {
-    if (scan === creatures[i].scan) return creatures[i];
-    return buildCreature(scan, now);
+    const branch = probe.branch ?? prior.branch;
+    if (prior.isDirty === probe.isDirty && prior.ahead === probe.ahead &&
+        prior.behind === probe.behind && prior.branch === branch) return prior;
+    changed = true;
+    return { ...prior, branch, ahead: probe.ahead, behind: probe.behind, isDirty: probe.isDirty };
   });
+  return changed ? enrichScans(scans, { preserveMissing: true }) : creatures;
 };
 
-export interface EnrichScansOptions {
-  /**
-   * Reconcile against the on-disk scan snapshot and emit journal events.
-   * Pass false for intermediate streaming batches and scoped render/export
-   * scans that are not authoritative garden inventories. A completed but
-   * partial full scan should still reconcile with `preserveMissing: true`.
-   */
+const keepGitHubMetadata = (prior: ScannedRepo, fresh: ScannedRepo): ScannedRepo =>
+  prior.remote?.fullName === fresh.remote?.fullName ? { ...fresh, github: prior.github } : fresh;
+
+export interface EnrichScansOptions extends ReconcileOptions {
+  /** Streamed or scoped render/export scans skip persistence and journal events. */
   reconcile?: boolean;
-  /**
-   * Treat `scans` as a partial picture (e.g., one configured root errored or
-   * an incremental refresh updated only the current registry). Preserves
-   * snapshot entries for repos absent from `scans` and suppresses the
-   * first-run backfill until we see a complete scan.
-   */
-  preserveMissing?: boolean;
 }
 
 /**
@@ -375,18 +390,16 @@ export const refreshOneCreature = (
   dependencies: Pick<CreatureRefreshDependencies, "inspectRepo"> =
     defaultCreatureRefreshDependencies
 ): RepoCreature[] => {
-  const index = creatures.findIndex((creature) => creature.id === id);
-  if (index === -1) return creatures;
-  const prior = creatures[index].scan;
-  const inspected = dependencies.inspectRepo(prior.path);
+  const scans = creatureMembers(creatures);
+  const index = scans.findIndex((scan) => scan.path === id || scan.id === id);
+  const selected = index === -1 ? creatures.find((creature) => creature.id === id) : undefined;
+  const target = selected ? scans.findIndex((scan) => scan.path === selected.scan.path) : index;
+  if (target === -1) return creatures;
+  const prior = scans[target];
+  const inspected = dependencies.inspectRepo(prior.path, { prior });
   if (!canReplaceIncrementalBaseline(prior, inspected)) return creatures;
-  const fresh = {
-    ...inspected,
-    github: prior.github,
-    remote: prior.remote ?? inspected.remote
-  };
-  const nextScans = creatures.map((creature, i) => (i === index ? fresh : creature.scan));
-  return enrichScans(nextScans, { preserveMissing: true });
+  scans[target] = keepGitHubMetadata(prior, inspected);
+  return enrichScans(scans, { preserveMissing: true });
 };
 
 /**
@@ -402,71 +415,61 @@ export const addDiscoveredCreature = (
   creatures: RepoCreature[],
   path: string
 ): RepoCreature[] => {
-  if (creatures.some((creature) => creature.scan.path === path)) return creatures;
+  const scans = creatureMembers(creatures);
+  if (scans.some((scan) => scan.path === path)) return creatures;
 
   const fresh = inspectRepo(path);
   if (fresh.scanError) return creatures;
-
-  return enrichScans([...creatures.map((creature) => creature.scan), fresh], {
-    preserveMissing: true,
-  });
+  return enrichScans([...scans, fresh], { preserveMissing: true });
 };
 
-/**
- * Merge a known-partial scan with the last visible habitat inventory. Fresh
- * rows replace matching paths and newly discovered rows are appended, while
- * paths hidden behind an unreadable subtree remain visible. Only a later
- * complete scan is allowed to prune them.
- */
+/** Streaming frames add fresh evidence without establishing absence. */
 export const mergePartialCreatureInventory = (
   previous: RepoCreature[],
-  refreshed: ScannedRepo[],
-  options: EnrichScansOptions = { reconcile: false }
+  refreshed: ScannedRepo[]
 ): RepoCreature[] => {
-  const refreshedByPath = new Map(refreshed.map((scan) => [scan.path, scan]));
-  const merged = previous.map((creature) => {
-    const scan = refreshedByPath.get(creature.scan.path);
-    if (scan) refreshedByPath.delete(creature.scan.path);
-    return scan ?? creature.scan;
-  });
-  merged.push(...refreshedByPath.values());
-  return enrichScans(merged, {
-    ...options,
-    preserveMissing: true,
-  });
+  const merged = new Map(creatureMembers(previous).map((scan) => [scan.path, scan]));
+  for (const scan of refreshed) {
+    const prior = merged.get(scan.path);
+    // Before a legacy cache row has an identity, prefer the fresh grouping.
+    // Never degrade an existing identical project's visible evidence on error.
+    if (!scan.scanError || !prior || prior.project?.id !== scan.project?.id) merged.set(scan.path, scan);
+  }
+  return enrichScans([...merged.values()], { reconcile: false });
 };
 
 export const enrichScans = (
   scans: ScannedRepo[],
   options: EnrichScansOptions = {}
 ): RepoCreature[] => {
-  const { reconcile = true, preserveMissing = false } = options;
+  const { reconcile = true } = options;
   const now = new Date();
-  const creatures = scans
-    .map((scan) => buildCreature(scan, now))
-    .sort((left, right) => {
-      // Canonical display order across the UI: awake first, sleepy last —
-      // mirrors VIBE_ORDER in garden-layout.ts so the shelf and the chrome
-      // vibe summary read the same direction.
-      const order: Record<VibeResult["vibe"], number> = {
-        awake: 0,
-        happy: 1,
-        stuck: 2,
-        sleepy: 3
-      };
-      const diff = order[left.vibe.vibe] - order[right.vibe.vibe];
-      if (diff !== 0) return diff;
-      return left.scan.name.localeCompare(right.scan.name);
-    });
-
-  if (reconcile) {
-    // Best-effort — a failure here must not crash the UI.
-    try {
-      reconcileWithSnapshot(creatures, { preserveMissing });
-    } catch {
-      // non-fatal; event log is supplementary
-    }
+  const groups = new Map<string, ScannedRepo[]>();
+  for (const scan of scans) {
+    const id = scan.project?.id ?? scan.id;
+    const group = groups.get(id);
+    if (group) group.push(scan);
+    else groups.set(id, [scan]);
   }
+  const homes = groups.size > 0 ? loadProjectHomes() : {};
+  let changedHomes = false;
+  const creatures = [...groups.values()].map((members) => {
+    const identity = members[0].project;
+    if (!identity) return buildCreature(members[0], now);
+    const prior = homes[identity.id];
+    const creature = groupProject(members, prior, now);
+    const { home, aliases } = creature.project!;
+    if (reconcile && (!prior || aliases.length !== prior.aliases.length)) {
+      homes[identity.id] = { ...prior, identity, home, aliases };
+      changedHomes = true;
+    }
+    return creature;
+  }).sort((left, right) =>
+    compareVibes(left, right) || left.scan.name.localeCompare(right.scan.name) ||
+    left.id.localeCompare(right.id)
+  );
 
+  if (changedHomes) saveProjectHomes(homes);
+  if (reconcile) reconcileWithSnapshot(creatures, options);
   return creatures;
 };

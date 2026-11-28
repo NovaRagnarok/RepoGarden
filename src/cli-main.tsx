@@ -38,11 +38,12 @@ import {
   type ScanStatus
 } from "@/lib/app-shell-state";
 import {
-  formatScanErrors,
-  isPartialScan,
+  expandPath,
   scanRootsProgressive,
   type RootProgress,
   type ScannedRepo,
+  type ScanError,
+  type ScannerFileSystemOverrides,
 } from "@/lib/scanner";
 import {
   fetchGitHubCatalog,
@@ -56,7 +57,7 @@ import type { GitHubRepoSnapshot } from "@/lib/scanner-types";
 import { startObserver } from "@/lib/observer";
 import {
   addDiscoveredCreature,
-  buildCreature,
+  creatureMembers,
   enrichScans,
   mergePartialCreatureInventory,
   refreshCreaturesLight,
@@ -64,7 +65,7 @@ import {
   type RepoCreature,
 } from "@/lib/creature";
 import { buildDemoCreatures } from "@/lib/demo-roster";
-import { loadMemory, saveMemory, type ProjectMemory } from "@/lib/memory";
+import { loadMemory, loadProjectHomes, saveMemory, type ProjectMemory } from "@/lib/memory";
 import { scheduleStartupPrune } from "@/lib/startup-prune";
 
 const BOOT_SCAN_DELAY_MS = 400;
@@ -74,6 +75,7 @@ const CONFIG_PERSISTENCE_NOTICE_KEY = "config-persistence";
 export interface AppRuntimeOptions {
   /** Test/runtime override only; production keeps the visible boot pacing. */
   bootScanDelayMs?: number;
+  scanFileSystem?: ScannerFileSystemOverrides;
   /** Test/runtime override only; production keeps the visible boot pacing. */
   minBootPresentationMs?: number;
   /** Injectable scheduler so fixtures can skip startup journal maintenance. */
@@ -132,7 +134,11 @@ const App = ({
   creaturesRef.current = creatures;
   const [isRescanning, setIsRescanning] = useState(false);
   const [rescanError, setRescanError] = useState<string | undefined>();
-  const [activeWorkbench, setActiveWorkbench] = useState<RepoCreature | null>(null);
+  const [failedScanPaths, setFailedScanPaths] = useState<string[]>([]);
+  const [scanDetails, setScanDetails] = useState<ScanError[]>([]);
+  const [activeWorkbenchId, setActiveWorkbenchId] = useState<string | null>(null);
+  const activeWorkbench = creatures.find((creature) => creature.id === activeWorkbenchId);
+  const returnFocus = useRef<string | null | undefined>(undefined);
   const [readyView, setReadyView] = useState<ReadyView>(initialView);
   const [reducedMotion, setReducedMotion] = useState<boolean>(initialReducedMotion);
   const [usageBarDisabled, setUsageBarDisabled] = useState<boolean>(initialUsageBarDisabled);
@@ -255,23 +261,26 @@ const App = ({
     ): Promise<{ ok: boolean; count: number; message: string }> => {
       setIsRescanning(true);
       setRescanError(undefined);
+      setFailedScanPaths([]);
+      setScanDetails([]);
       setScanProgress({ done: 0, total: 0 });
       setScanProgressByRoot(undefined);
       const baselineCreatures = creaturesRef.current;
+      const previous = creatureMembers(baselineCreatures);
+      const knownIdentities = new Map(Object.values(loadProjectHomes()).flatMap((home) =>
+        home.aliases.map(({ path }) => [path, home.identity] as const)
+      ));
       // Map keyed by path so the three scanner phases (skeleton → enrichment →
       // extras) all patch the same row, regardless of which worker emits first.
       // Iteration order matches insertion (= skeleton-arrival order), so the
       // garden list still streams in roughly the order repos finish phase 1.
       const collected = new Map<string, ScannedRepo>();
+      let pendingFrame: NodeJS.Immediate | undefined;
       const pushPartial = () => {
-        // reconcile:false — partial batches mid-scan would otherwise trim the
-        // snapshot and re-emit phantom repo-added events as more arrive.
-        setCreatures(
-          mergePartialCreatureInventory(
-            baselineCreatures,
-            Array.from(collected.values())
-          )
-        );
+        pendingFrame ??= setImmediate(() => {
+          pendingFrame = undefined;
+          setCreatures(mergePartialCreatureInventory(baselineCreatures, [...collected.values()]));
+        });
       };
       try {
         const result = await scanRootsProgressive(rootsToScan, {
@@ -307,24 +316,16 @@ const App = ({
               );
             });
           }
-        }, 4, { githubRepos: githubReposForScan });
+        }, 4, {
+          githubRepos: githubReposForScan, previous, knownIdentities, fileSystem: runtime.scanFileSystem,
+        });
         setIsRescanning(false);
         setScanProgress(undefined);
         setScanProgressByRoot(undefined);
-        const partial = isPartialScan(result);
-        if (partial) {
-          const joined = formatScanErrors(result);
-          setRescanError(joined);
-          pushToast(`scan errors · ${joined}`, "warning");
-        }
-        // If any configured root errored (unmounted drive, missing folder),
-        // treat the scan as partial: preserve snapshot entries for repos
-        // from the failed root so they don't look "new" next clean scan.
-        const finalCreatures = partial
-          ? mergePartialCreatureInventory(baselineCreatures, result.repos, {
-              reconcile: true,
-            })
-          : enrichScans(result.repos);
+        const failed = [...new Set(result.coverage.flatMap(({ failedSubtrees }) => failedSubtrees))];
+        setFailedScanPaths(failed);
+        setScanDetails([...new Map(result.errors.map((entry) => [entry.root, entry])).values()]);
+        const finalCreatures = enrichScans(result.repos, { coverage: result.coverage });
         setCreatures(finalCreatures);
         const message =
           finalCreatures.length === 0
@@ -340,9 +341,11 @@ const App = ({
         setRescanError(message);
         pushToast(message, "error");
         return { ok: false, count: 0, message };
+      } finally {
+        if (pendingFrame) clearImmediate(pendingFrame);
       }
     },
-    [githubRepos, pushToast]
+    [githubRepos, pushToast, runtime.scanFileSystem]
   );
 
   // Fire-and-forget journal maintenance. Drops events older than the
@@ -416,9 +419,10 @@ const App = ({
   // fs.watch silently drops events (network mounts, /mnt/c on WSL2).
   // Skipped while a full rescan is in flight to avoid racing the
   // single-repo refresh against the global enrichScans pass.
-  const watchedRepoKey = creatures
-    .map((creature) => `${creature.id}::${creature.scan.path}`)
-    .join("|");
+  const watchedRepoKey = creatureMembers(creatures)
+    .map(({ path, gitDir }) => [path, gitDir] as const)
+    .sort(([left], [right]) => left.localeCompare(right));
+  const watchedRepos = JSON.stringify(watchedRepoKey);
   useEffect(() => {
     if (phase === "booting" || phase === "onboarding" || phase === "edit-roots") {
       return;
@@ -430,9 +434,10 @@ const App = ({
     const config = loadConfig();
 
     const stop = startObserver({
-      repos: creaturesRef.current.map((creature) => ({
-        id: creature.id,
-        path: creature.scan.path,
+      repos: creatureMembers(creaturesRef.current).map(({ path, gitDir }) => ({
+        id: path,
+        path,
+        gitDir,
       })),
       roots,
       maxWatches: config.observer.maxWatches,
@@ -449,7 +454,7 @@ const App = ({
       },
     });
     return stop;
-  }, [phase, isRescanning, observerOn, watchedRepoKey, roots]);
+  }, [phase, isRescanning, observerOn, watchedRepos, roots]);
 
   const handleScanFailure = useCallback(
     (error: unknown, fallback = "scan failed.") => {
@@ -715,16 +720,7 @@ const App = ({
     const fresh = loadMemory(creature.id);
     const nextMemory: ProjectMemory = { ...fresh, ...patch, lastVisitedAt: new Date().toISOString() };
     saveMemory(creature.id, nextMemory);
-    setCreatures((current) =>
-      current
-        .map((entry) => (entry.id === creature.id ? buildCreature(entry.scan) : entry))
-        .sort((left, right) => {
-          // Match enrichScans' canonical order: awake first, sleepy last.
-          const order = { awake: 0, happy: 1, stuck: 2, sleepy: 3 } as const;
-          const diff = order[left.vibe.vibe] - order[right.vibe.vibe];
-          return diff !== 0 ? diff : left.scan.name.localeCompare(right.scan.name);
-        })
-    );
+    setCreatures((current) => enrichScans(creatureMembers(current), { reconcile: false }));
     // An empty patch is a visit-stamp from the workbench (notes live in their
     // own files now), so don't bother the user with a "saved" toast.
     const hasFields = Object.keys(patch).length > 0;
@@ -735,11 +731,9 @@ const App = ({
 
   const handleToggleHidden = (creature: RepoCreature) => {
     const willHide = !creature.memory.hidden;
-    const nextMemory: ProjectMemory = { ...creature.memory, hidden: willHide };
+    const nextMemory: ProjectMemory = { ...loadMemory(creature.id), hidden: willHide };
     saveMemory(creature.id, nextMemory);
-    setCreatures((current) =>
-      current.map((entry) => (entry.id === creature.id ? buildCreature(entry.scan) : entry))
-    );
+    setCreatures((current) => enrichScans(creatureMembers(current), { reconcile: false }));
     pushToast(`${willHide ? "hid" : "unhid"} ${creature.scan.name}`, "info");
   };
 
@@ -753,10 +747,7 @@ const App = ({
         gardenPlacement: offset
       });
     }
-    const changedIds = new Set(changes.map((change) => change.creature.id));
-    setCreatures((current) =>
-      current.map((entry) => (changedIds.has(entry.id) ? buildCreature(entry.scan) : entry))
-    );
+    setCreatures((current) => enrichScans(creatureMembers(current), { reconcile: false }));
   };
 
   if (phase === "booting") {
@@ -821,7 +812,11 @@ const App = ({
   }
 
   if (phase === "help") {
-    return <HelpOverlay onClose={() => setPhase("ready")} />;
+    return <HelpOverlay
+      scanDetails={scanDetails}
+      failedFolderCount={failedScanPaths.length}
+      onClose={() => setPhase("ready")}
+    />;
   }
 
   if (phase === "usage") {
@@ -864,7 +859,7 @@ const App = ({
           // the visit. An empty patch makes handleSaveMemory a touch.
           handleSaveMemory(activeWorkbench, {});
           setPhase("ready");
-          setActiveWorkbench(null);
+          setActiveWorkbenchId(null);
         }}
       />
     );
@@ -873,7 +868,7 @@ const App = ({
   return (
     <ReadyShell
       creatures={creatures}
-      rootsLabel={roots.join(" · ")}
+      rootsLabel={roots.filter((root) => !failedScanPaths.includes(expandPath(root))).join(" · ")}
       view={readyView}
       onSetView={(next) => {
         setReadyView(next);
@@ -881,12 +876,13 @@ const App = ({
       }}
       onOpenSettings={() => setPhase("settings")}
       onOpenWorkbench={(creature) => {
-        setActiveWorkbench(creature);
+        returnFocus.current = creature.id;
+        setActiveWorkbenchId(creature.id);
         setPhase("workbench");
       }}
       onOpenFolder={(creature) => {
         void (async () => {
-          const opened = await openInFileBrowser(creature.scan.path);
+          const opened = await openInFileBrowser(creature.project?.availableHome.path ?? creature.scan.path);
           if (opened) {
             pushToast(`opened ${creature.scan.name} in file browser`, "info");
             return;
@@ -896,13 +892,18 @@ const App = ({
       }}
       onCreaturePlacementChange={handleCreaturePlacementChange}
       onToggleHidden={handleToggleHidden}
-      onOpenHelp={() => setPhase("help")}
+      initialFocusId={returnFocus.current}
+      onOpenHelp={(id) => {
+        returnFocus.current = id;
+        setPhase("help");
+      }}
       onOpenUsage={() => setPhase("usage")}
       onEditRoots={() => setPhase("edit-roots")}
       onRescan={() => void handleRescan()}
       onQuit={() => exit()}
       isRescanning={isRescanning}
       rescanError={rescanError}
+      failedFolderCount={failedScanPaths.length}
       scanProgress={scanProgress}
       scanProgressByRoot={scanProgressByRoot}
       usageBarDisabled={usageBarDisabled}

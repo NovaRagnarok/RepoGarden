@@ -41,12 +41,13 @@ export const CreatureSprite = ({
   );
   const w = charW ?? sized.charW;
   const h = charH ?? sized.charH;
+  const seed = creature.project?.identity.id ?? (creature.scan.path || creature.id);
   const frame = useMemo(
-    () => generateCreature(creature.scan.path || creature.id, w, h),
-    [creature.scan.path, creature.id, w, h]
+    () => generateCreature(seed, w, h),
+    [seed, w, h]
   );
   const { body } = pickSpriteColors(
-    creature.scan.path || creature.id,
+    seed,
     theme.creaturePalette
   );
 

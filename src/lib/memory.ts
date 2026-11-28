@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 
-import { appendEvent } from "./events";
+import { appendEvent, atomicWriteFile } from "./events";
 import type { ProjectMemory } from "./memory-types";
+import type { CheckoutAlias, ProjectHome } from "./scanner-types";
 
 export type { ProjectMemory } from "./memory-types";
 
@@ -11,15 +12,49 @@ const memoryDir = (): string => join(homedir(), ".repogarden", "projects");
 
 const filePath = (id: string): string => join(memoryDir(), `${id}.json`);
 
-const ensureDir = (): void => {
+const registryPath = (): string => join(homedir(), ".repogarden", "project-homes.json");
+const projectIdPattern = /^project-[a-f0-9]{32}$/;
+
+interface StoredProjectHome extends ProjectHome {
+  activeNote?: string;
+}
+
+const isCheckoutAlias = (value: unknown): value is CheckoutAlias => {
+  if (!value || typeof value !== "object") return false;
+  const alias = value as Partial<CheckoutAlias>;
+  return typeof alias.id === "string" && alias.id.length > 0 &&
+    !/[\\/]/.test(alias.id) && alias.id !== "." && alias.id !== ".." &&
+    typeof alias.path === "string" && isAbsolute(alias.path);
+};
+
+export const loadProjectHomes = (): Record<string, StoredProjectHome> => {
   try {
-    mkdirSync(memoryDir(), { recursive: true });
+    const values: Record<string, StoredProjectHome> = JSON.parse(readFileSync(registryPath(), "utf8"));
+    return Object.fromEntries(Object.entries(values).filter(([id, value]) =>
+      projectIdPattern.test(id) && value?.identity?.id === id &&
+      typeof value.identity.key === "string" && typeof value.identity.label === "string" &&
+      isCheckoutAlias(value.home) && Array.isArray(value.aliases) && value.aliases.every(isCheckoutAlias)
+    ));
   } catch {
-    // Directory may already exist or be unwritable; loadMemory will return empty.
+    return {};
   }
 };
 
-export const loadMemory = (id: string): ProjectMemory => {
+export const loadProjectHome = (id: string): StoredProjectHome | undefined =>
+  projectIdPattern.test(id) ? loadProjectHomes()[id] : undefined;
+
+export const saveProjectHomes = (homes: Record<string, StoredProjectHome>): boolean =>
+  atomicWriteFile(registryPath(), JSON.stringify(homes));
+
+export const selectProjectNote = (id: string, noteId: string): boolean => {
+  const homes = loadProjectHomes();
+  const home = homes[id];
+  if (!home) return false;
+  if (home.activeNote === noteId) return true;
+  return saveProjectHomes({ ...homes, [id]: { ...home, activeNote: noteId } });
+};
+
+export const loadCheckoutMemory = (id: string): ProjectMemory => {
   try {
     const path = filePath(id);
     if (!existsSync(path)) return {};
@@ -46,6 +81,9 @@ export const loadMemory = (id: string): ProjectMemory => {
   }
 };
 
+export const loadMemory = (id: string): ProjectMemory =>
+  loadCheckoutMemory(loadProjectHome(id)?.home.id ?? id);
+
 /**
  * Persist memory for a repo. When `repoName` is provided the function reads
  * the prior memory from disk before overwriting so it can diff the
@@ -56,16 +94,12 @@ export const loadMemory = (id: string): ProjectMemory => {
  *   - no change → no emit
  */
 export const saveMemory = (id: string, memory: ProjectMemory, repoName = ""): boolean => {
-  ensureDir();
+  id = loadProjectHome(id)?.home.id ?? id;
 
   // Read prior state from disk so call sites don't need to thread it through.
-  const prev = loadMemory(id);
+  const prev = loadCheckoutMemory(id);
 
-  try {
-    writeFileSync(filePath(id), JSON.stringify(memory, null, 2), "utf8");
-  } catch {
-    return false;
-  }
+  if (!atomicWriteFile(filePath(id), JSON.stringify(memory, null, 2))) return false;
 
   // Only emit blocker events when a repoName was provided (so internal
   // housekeeping calls like touchMemory stay silent).

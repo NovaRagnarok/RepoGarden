@@ -16,6 +16,7 @@ export const DEFAULT_MAX_WATCHES = 150;
 export interface ObserverRepo {
   id: string;
   path: string;
+  gitDir?: string;
 }
 
 interface WatchEntry {
@@ -185,7 +186,7 @@ const watchRepoCommits = (
   dependencies: ObserverDependencies,
   fire: () => void
 ): WatchEntry | null => {
-  const logPath = join(repo.path, ".git", "logs", "HEAD");
+  const logPath = join(repo.gitDir ?? join(repo.path, ".git"), "logs", "HEAD");
   if (!dependencies.exists(logPath)) return null;
 
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;

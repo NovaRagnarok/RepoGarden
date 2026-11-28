@@ -60,10 +60,43 @@ export interface GitHubRepoSnapshot {
   };
 }
 
+export interface ProjectIdentity {
+  id: string;
+  key: string;
+  label: string;
+}
+
+export interface CheckoutAlias {
+  /** ID used by the checkout's existing notes, memory, and journal events. */
+  id: string;
+  path: string;
+}
+
+export interface ProjectHome {
+  identity: ProjectIdentity;
+  home: CheckoutAlias;
+  aliases: CheckoutAlias[];
+}
+
+export interface ProjectCheckouts extends ProjectHome {
+  members: ScannedRepo[];
+  availableHome: ScannedRepo;
+  liveliest: ScannedRepo;
+}
+
+export interface ScanCoverage {
+  root: string;
+  failedSubtrees: string[];
+}
+
 export interface ScannedRepo {
+  /** Legacy checkout ID. Use project.id to identify a creature. */
   id: string;
   path: string;
   name: string;
+  project?: ProjectIdentity;
+  isMainCheckout?: boolean;
+  gitDir?: string;
   remote?: RepoRemote;
   github?: GitHubRepoSnapshot;
   branch?: string;

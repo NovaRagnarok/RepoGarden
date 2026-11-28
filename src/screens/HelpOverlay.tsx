@@ -1,4 +1,6 @@
 import { Box, Text } from "ink";
+import { usePrivacy } from "@/components/privacy-context";
+import { tildify, type ScanError } from "@/lib/scanner";
 import { Credit } from "@/components/Credit";
 import { KeyboardShortcuts, type Shortcut } from "@/components/ui/keyboard-shortcuts";
 import { Panel } from "@/components/ui/panel";
@@ -10,6 +12,8 @@ import { getTerminalLayout } from "@/lib/responsive-layout";
 
 export interface HelpOverlayProps {
   onClose: () => void;
+  scanDetails?: ScanError[];
+  failedFolderCount?: number;
 }
 
 const shortcuts: Shortcut[] = [
@@ -51,8 +55,9 @@ const shortcuts: Shortcut[] = [
   { key: "q", description: "quit", category: "anywhere" },
 ];
 
-export const HelpOverlay = ({ onClose }: HelpOverlayProps) => {
+export const HelpOverlay = ({ onClose, scanDetails = [], failedFolderCount = 0 }: HelpOverlayProps) => {
   const theme = useTheme();
+  const privacy = usePrivacy();
   const { columns, rows } = useTerminalSize();
   const responsive = getTerminalLayout(columns, rows);
   const fullWidth = Math.max(20, columns - 2);
@@ -93,6 +98,25 @@ export const HelpOverlay = ({ onClose }: HelpOverlayProps) => {
         </Text>
       </Box>
 
+      {scanDetails.length > 0 ? (
+        <Panel title="Folders that couldn't be read" width={fullWidth}>
+          <Box flexDirection="column">
+            {scanDetails.map(({ root }) => {
+              const path = privacy.maskPath(tildify(root), `root:${root}`);
+              const homeRelative = path.startsWith("~/");
+              return (
+                <Box key={root}>
+                  {homeRelative ? <Box flexShrink={0}><Text>~/</Text></Box> : null}
+                  <Text wrap="truncate-start">{homeRelative ? path.slice(2) : path}</Text>
+                </Box>
+              );
+            })}
+            {failedFolderCount > scanDetails.length ? (
+              <Text dimColor>{`+${failedFolderCount - scanDetails.length} more`}</Text>
+            ) : null}
+          </Box>
+        </Panel>
+      ) : null}
       <Panel title="shortcuts" paddingY={1} width={fullWidth}>
         {responsive.tier === "compact" ? (
           <Box flexDirection="column">
