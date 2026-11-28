@@ -41,14 +41,14 @@ roadmap:
     real: The supported CLI scans configured roots, renders stable creatures, opens focused context, and never modifies scanned repositories.
     good: Local memory and habitat membership are truthful, with one evidence-backed next move and an obvious external handoff.
     usable: Fresh-install runs complete the one-repo loop within five minutes across supported terminal tiers without loss or false success.
-  updated: "2026-07-29"
+  updated: "2026-11-28"
   current_milestone:
-    id: M1
-    title: Resume memory tells the truth
+    id: M4
+    title: Habitat regains the foreground
     status: planned
     verified_at: null
     receipts:
       - BACKLOG.md
-      - https://github.com/NovaRagnarok/RepoGarden/issues/76
-      - https://github.com/NovaRagnarok/RepoGarden/issues/77
-  missing_count: 5
+      - https://github.com/NovaRagnarok/RepoGarden/pull/100
+      - https://github.com/NovaRagnarok/RepoGarden/pull/101
+  missing_count: 2

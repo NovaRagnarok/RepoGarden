@@ -21,6 +21,10 @@ move and lets the user switch which checkout to open or copy.
   seven days appeared on pages 1–3.
 - The package is version 0.9.4 and uses Node 22+ and pinned pnpm 10.32.1.
   CI checks Linux, macOS, and Windows, plus Linux TUI and pack smoke.
+- npm `latest` is still the 0.9.4 published on 2026-06-10, which predates
+  M1–M3 and project grouping. Publishing a new version is a release-owner
+  decision.
+- No agent run is active, and there are no open pull requests.
 
 ## Single next action
 
