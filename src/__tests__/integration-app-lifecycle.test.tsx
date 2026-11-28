@@ -9,11 +9,11 @@ import {
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { TEST_HOME } from "./helpers/test-env";
 import { Root, type AppRuntimeOptions } from "../cli-main";
 import {
   TUI_CONFIG_SCHEMA_VERSION,
@@ -131,7 +131,9 @@ test("production coordinator replaces stale screens and handles wrapped terminal
 });
 
 test("completed subtree inventory gives one warning line and masks details in Help", async () => {
-  const root = mkdtempSync(join(tmpdir(), "repogarden-help-"));
+  const fixture = mkdtempSync(join(TEST_HOME, "repogarden-help-"));
+  const root = join(fixture, "long-parent-".repeat(7));
+  mkdirSync(root);
   const one = join(root, "one");
   const two = join(root, "two");
   const clone = join(root, "clone");
@@ -165,6 +167,9 @@ test("completed subtree inventory gives one warning line and masks details in He
     assert.match(harness.output(), /found 2 creatures/);
     harness.press("?");
     await waitFor(() => harness.lastFrame().includes("private-folder"), { onTimeout: frameContext(harness) });
+    assert.ok(harness.lastFrame().split("\n").some((line) =>
+      line.includes("~/…") && line.includes("private-folder")
+    ));
     harness.press("escape");
     await waitFor(() => harness.lastFrame().includes(warning), { onTimeout: frameContext(harness) });
     harness.press("m");
@@ -174,6 +179,6 @@ test("completed subtree inventory gives one warning line and masks details in He
     assert.doesNotMatch(harness.lastFrame(), /private-folder/);
   } finally {
     harness.unmount();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(fixture, { recursive: true, force: true });
   }
 });

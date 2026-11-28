@@ -145,6 +145,27 @@ test("project identity groups network transports and originless worktrees before
   });
 });
 
+test("project identity preserves service ports and groups single-component network origins", async () => {
+  await withHome(async (workspace) => {
+    const origins = [
+      ["https-default", "https://git.example.test:443/Team/Repo.git", "git.example.test/team/repo"],
+      ["http-default", "http://git.example.test:80/team/repo.git", "git.example.test/team/repo"],
+      ["ssh-default", "ssh://git@git.example.test:22/team/repo.git", "git.example.test/team/repo"],
+      ["https-8443", "https://git.example.test:8443/team/repo.git", "git.example.test:8443/team/repo"],
+      ["https-9443", "https://git.example.test:9443/team/repo.git", "git.example.test:9443/team/repo"],
+      ["ssh-single", "ssh://git@git.example.test/Standalone.git", "git.example.test/standalone"],
+      ["scp-single", "git@git.example.test:standalone.git", "git.example.test/standalone"],
+    ];
+    for (const [name, remote] of origins) init(join(workspace, name), remote);
+
+    const scanned = await scanRootsProgressive([workspace], {}, 4, { cache: false });
+    const keys = new Map(scanned.repos.map((scan) => [scan.name, scan.project?.key]));
+    assert.deepEqual(keys, new Map(origins.map(([name, , key]) => [name, key])));
+    const roster = enrichScans(scanned.repos, { reconcile: false });
+    assert.deepEqual(roster.map((row) => row.project!.members.length).sort(), [1, 1, 2, 3]);
+  });
+});
+
 test("project identity invalidates a warm cache when origin changes at the same HEAD", async () => {
   await withHome(async (workspace, state) => {
     const repo = init(join(workspace, "checkout"), "https://git.example.test/team/first.git");

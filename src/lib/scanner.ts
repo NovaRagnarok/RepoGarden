@@ -117,7 +117,9 @@ export const expandPath = (input: string): string => {
 export const tildify = (path: string): string => {
   const home = homedir();
   if (path === home) return "~";
-  if (path.startsWith(home + "/")) return "~" + path.slice(home.length);
+  if (path.startsWith(home + sep) || path.startsWith(home + "/")) {
+    return "~/" + path.slice(home.length + 1);
+  }
   return path;
 };
 
@@ -205,6 +207,15 @@ const attachGitHubMetadata = (
 const originConfigArgs = (commonDir: string): string[] =>
   ["config", "--file", join(commonDir, "config"), "--includes", "--get", "remote.origin.url"];
 
+const DEFAULT_ORIGIN_PORTS = new Map([
+  ["ssh:", "22"],
+  ["git+ssh:", "22"],
+  ["ssh+git:", "22"],
+  ["git:", "9418"],
+  ["http:", "80"],
+  ["https:", "443"],
+]);
+
 /** Parse only network transports. Git remote helpers and local paths have
  * no network identity. Credentials, query strings, and fragments are dropped. */
 const networkProjectKey = (raw: string): string | undefined => {
@@ -214,10 +225,10 @@ const networkProjectKey = (raw: string): string | undefined => {
   if (raw.includes("://")) {
     try {
       const url = new URL(raw);
-      if (!["ssh:", "git:", "http:", "https:", "git+ssh:", "ssh+git:"].includes(url.protocol)) {
-        return undefined;
-      }
-      host = url.hostname;
+      const defaultPort = DEFAULT_ORIGIN_PORTS.get(url.protocol);
+      if (!defaultPort) return undefined;
+      const port = url.port && url.port !== defaultPort ? `:${url.port}` : "";
+      host = url.hostname + port;
       pathname = url.pathname;
     } catch {
       return undefined;
@@ -228,7 +239,7 @@ const networkProjectKey = (raw: string): string | undefined => {
     [, host, pathname] = match;
   }
   const name = pathname.replace(/^\/+|\/+$/g, "").replace(/\.git$/i, "");
-  if (!host || !/^[^/]+(?:\/[^/]+)+$/.test(name) || /[?#\\]/.test(name)) return undefined;
+  if (!host || !/^[^/]+(?:\/[^/]+)*$/.test(name) || /[?#\\]/.test(name)) return undefined;
   return `${host}/${name}`.toLowerCase();
 };
 

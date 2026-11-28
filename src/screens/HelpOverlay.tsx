@@ -101,11 +101,16 @@ export const HelpOverlay = ({ onClose, scanDetails = [], failedFolderCount = 0 }
       {scanDetails.length > 0 ? (
         <Panel title="Folders that couldn't be read" width={fullWidth}>
           <Box flexDirection="column">
-            {scanDetails.map(({ root }) => (
-              <Text key={root} wrap="truncate-end">
-                {privacy.maskPath(tildify(root), `root:${root}`)}
-              </Text>
-            ))}
+            {scanDetails.map(({ root }) => {
+              const path = privacy.maskPath(tildify(root), `root:${root}`);
+              const homeRelative = path.startsWith("~/");
+              return (
+                <Box key={root}>
+                  {homeRelative ? <Box flexShrink={0}><Text>~/</Text></Box> : null}
+                  <Text wrap="truncate-start">{homeRelative ? path.slice(2) : path}</Text>
+                </Box>
+              );
+            })}
             {failedFolderCount > scanDetails.length ? (
               <Text dimColor>{`+${failedFolderCount - scanDetails.length} more`}</Text>
             ) : null}
