@@ -31,13 +31,18 @@ export class ResponseError extends ContractError {
   constructor(code: ErrorCode, readonly mode: Mode) { super(code); }
 }
 
+export function isClosedError(error: unknown) {
+  return (error instanceof ResponseError && error.mode === "closed") ||
+    (error instanceof ContractError && error.code === "closed");
+}
+
 export function explanation(error: unknown) {
   return error instanceof ContractError ? messages[error.code] : "Couldn't reach the garden. Please try again.";
 }
 
 export async function request<R extends Route>(route: R, path: string, options: {
   body?: RequestBody<R>; headers?: Record<string, string>
-} = {}) {
+} = {}): Promise<{ data: ResponseBody<R>; status: number; mode: Mode }> {
   const method = route.split(" ")[0];
   const response = await fetch(path, {
     method, cache: "no-store", credentials: "same-origin", redirect: "error", signal: AbortSignal.timeout(15_000),

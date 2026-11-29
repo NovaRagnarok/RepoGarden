@@ -1,6 +1,6 @@
 import { ContractError, gardenName, worldName } from "../src/world";
 import type { ResponseBody } from "../src/world";
-import { request, type Mode } from "./api";
+import { isClosedError, request, type Mode } from "./api";
 import { actor, field } from "./habitat";
 import { signIn } from "./owner";
 import { moderation, pickCreature, wave } from "./social";
@@ -18,7 +18,7 @@ function visitorControls(garden: Garden, mode: Mode, stages: Map<string, HTMLEle
     try {
       owner = (await request("GET /v1/me", "/v1/me")).data;
     } catch (error) {
-      if (!(error instanceof ContractError) || error.code !== "unauthenticated") throw error;
+      if (isClosedError(error) || !(error instanceof ContractError) || error.code !== "unauthenticated") throw error;
       controls.replaceChildren(el("p", "Sign in to bring one of your creatures."), signIn());
       return;
     }

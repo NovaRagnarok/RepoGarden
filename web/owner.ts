@@ -1,6 +1,6 @@
 import { ContractError, gardenName, worldName } from "../src/world";
 import type { ResponseBody } from "../src/world";
-import { request, ResponseError } from "./api";
+import { isClosedError, request, ResponseError } from "./api";
 import { action, banner, el, gardenLink, link, note } from "./ui";
 import { moderation, wave } from "./social";
 
@@ -69,7 +69,7 @@ export async function ownerPage(pair?: string) {
     try {
       section.append(await inbox(me));
     } catch (error) {
-      if (error instanceof ContractError && error.code === "closed") throw error;
+      if (isClosedError(error)) throw error;
       section.append(el("h2", "Waves"), note("Couldn't open your waves. Reload to try again."));
     }
   }

@@ -1,6 +1,7 @@
 import { expect, test, home, away, gardenName, worldName, wire, pathOf } from "./browser";
 import errors from "../../tests/world/fixtures/errors.json" with { type: "json" };
 import waves from "../../tests/world/fixtures/waves.json" with { type: "json" };
+import { WORLD_MODE_HEADER } from "../../src/world/http";
 
 const target = "/v1/gardens/" + away.gardenId;
 const publicGarden = {
@@ -73,6 +74,34 @@ test("world-mode-banners · paused browse, 60 second expiry, closure and failed 
   await page.clock.fastForward(60_000);
   await expect(page.getByRole("img")).toHaveCount(0);
   await expect(page.getByText(/reach a service/)).toBeVisible();
+});
+
+test("garden reads require a valid world mode before showing creatures or visit controls", async ({ page }) => {
+  for (const mode of [null, "paused"]) {
+    await page.route(target, route => route.fulfill({
+      json: publicGarden, headers: mode === null ? {} : { [WORLD_MODE_HEADER]: mode }
+    }), { times: 1 });
+    await page.goto("/g/" + away.gardenId);
+    await expect(page.getByText("Something went wrong in the garden. Try again later.")).toBeVisible();
+    await expect(page.getByRole("img")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Visit with a creature" })).toHaveCount(0);
+  }
+});
+
+test("a closed roster lookup clears the open garden before offering visitor sign-in", async ({ page, world }) => {
+  world.owners = true;
+  world.on("GET " + target, { body: publicGarden });
+  world.on("GET /v1/me", () => {
+    world.mode = "closed";
+    world.on("GET " + target, { status: 503, body: { error: { code: "closed" } } });
+    return { status: 401, body: { error: { code: "unauthenticated" } } };
+  });
+  await page.goto("/g/" + away.gardenId);
+  await expect(page.getByRole("img")).toHaveCount(1);
+  await page.getByRole("button", { name: "Visit with a creature" }).click();
+  await expect(page.getByText("The shared garden is closed.")).toBeVisible();
+  await expect(page.getByRole("img")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Sign in with GitHub" })).toHaveCount(0);
 });
 
 test("two-gardens · local arrival, explicit wave, duplicate and day change", async ({ page, world }) => {

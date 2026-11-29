@@ -1,5 +1,5 @@
 import { ContractError, gardenName } from "../src/world";
-import { explanation } from "./api";
+import { explanation, isClosedError } from "./api";
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, ...children: (Node | string)[]) {
   const node = document.createElement(tag);
@@ -40,7 +40,7 @@ export function action(label: string, onClick: (button: HTMLButtonElement) => Pr
     } catch (error) {
       if (!button.isConnected) return;
       status.textContent = explanation(error);
-      if (error instanceof ContractError && (error.code === "closed" || error.code === "read_only")) {
+      if (isClosedError(error) || (error instanceof ContractError && error.code === "read_only")) {
         window.dispatchEvent(new Event("world-mode-change"));
       }
     } finally {
