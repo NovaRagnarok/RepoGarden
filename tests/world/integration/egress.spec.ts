@@ -30,7 +30,9 @@ test("world-browser-egress · a real anonymous visit uses only built assets and 
     const page = await context.newPage();
     await page.goto(world.origin);
     await expect(page.getByRole("img")).toHaveCount(1);
-    await page.locator('figure a[href="/g/' + owner.id + '"]').click();
+    await page.locator(".habitat-actor").focus();
+    await page.locator('.habitat-card a[href="/g/' + owner.id + '"]').click();
+    await page.locator(".habitat-actor").focus();
     const link = page.getByRole("link", { name: "View on GitHub" });
     await link.hover();
     await expect(link).toHaveAttribute("href", "/v1/gardens/" + owner.id + "/links/" + seed);

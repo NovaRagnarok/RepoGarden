@@ -2,7 +2,7 @@ import "./styles.css";
 import { ContractError, isGardenId } from "../src/world";
 import { explanation, request, ResponseError } from "./api";
 import { gardenPage } from "./garden";
-import { field, meadowScenes } from "./habitat";
+import { meadowHabitat } from "./habitat";
 import { ownerPage } from "./owner";
 import { banner, el, link, note } from "./ui";
 
@@ -12,10 +12,9 @@ async function meadowPage() {
   const { data, mode } = await request("GET /v1/meadow", "/v1/meadow" + (bucket === null ? "" : "?bucket=" + bucket));
   if (mode === "closed") throw new ContractError("closed");
   const section = el("section", el("h1", "The meadow"), banner(mode));
-  if (data.residents.length) {
-    section.append(await meadowScenes(data));
-  } else {
-    section.append(field(), el("h2", "A quiet meadow"), el("p", data.bucketCount
+  section.append(await meadowHabitat(data));
+  if (!data.residents.length) {
+    section.append(el("h2", "A quiet meadow"), el("p", data.bucketCount
       ? "There are no creatures in this clearing today."
       : "No creatures in the meadow yet."));
   }

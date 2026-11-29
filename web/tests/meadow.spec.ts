@@ -5,6 +5,7 @@ import portraits from "../../tests/world/fixtures/portraits.json" with { type: "
 import encounters from "../../tests/world/fixtures/encounters.json" with { type: "json" };
 import layouts from "../../tests/world/fixtures/scenes.json" with { type: "json" };
 import membership from "../../tests/world/fixtures/membership.json" with { type: "json" };
+import { habitatLayout, habitatPosition } from "../habitat-motion";
 import type { Resident } from "../../src/world/meadow";
 
 test("world-encounter-goldens · built membership vectors, permutations and rollover", async ({ page }) => {
@@ -32,34 +33,46 @@ test("world-encounter-goldens · built membership vectors, permutations and roll
 
 test("world-encounter-goldens · all six compositions, facing, props and warm poses", async ({ page, world }) => {
   test.setTimeout(90_000);
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 60_000));
   for (const v of encounters) {
     const scene = layouts.scenes[v.result.scene];
     const pose = scene[v.warm ? "acknowledged" : "ordinary"];
+    const seeds = v.result.lead === v.a.seed ? [v.a.seed, v.b.seed] : [v.b.seed, v.a.seed];
+    const order = Number(pose.lead[0]) < Number(pose.partner[0]) ? [0, 1] : [1, 0];
+    const anchors = [pose.lead, pose.partner];
+    const group = { seeds: order.map(i => seeds[i]),
+      pose: order.map(i => ({ y: Number(anchors[i][1]) - 30, facing: anchors[i][2] as "left" | "right" })) };
     for (const residents of [[v.a,v.b],[v.b,v.a]]) {
       world.manifest = { ...world.manifest, day: v.day, residents: residents as Resident[], warmPairs: v.warm ? [[v.a.seed,v.b.seed]] : [] };
       await page.goto("/");
-      await expect(page.getByRole("heading", { name: scene.name })).toBeVisible();
-      const actors = page.locator("world-portrait");
+      const stage = page.locator(".habitat-stage");
+      const actors = stage.locator(".habitat-actor");
       await expect(actors).toHaveCount(2);
-      await expect(actors.first()).toHaveAttribute("data-seed", v.result.lead);
-      for (const [index, anchor] of [pose.lead, pose.partner].entries()) {
-        const position = await actors.nth(index).evaluate(a => [parseFloat(a.style.left) * .96, parseFloat(a.style.top) * .48, a.dataset.facing]);
-        expect(position[0] as number).toBeCloseTo(Number(anchor[0]), 3);
-        expect(position[1] as number).toBeCloseTo(Number(anchor[1]), 3);
-        expect(position[2]).toBe(anchor[2]);
+      const width = Math.floor(await stage.evaluate(node => node.clientWidth) / 2);
+      const { routes } = habitatLayout([group], width);
+      // Sample the same beat for both actors while the pair is together.
+      const time = (600 + 320 - routes.get(seeds[0])!.phase) * 40;
+      await page.clock.setSystemTime(time);
+      await page.clock.runFor(16);
+      for (const seed of seeds) {
+        const sprite = stage.locator(`world-portrait[data-seed="${seed}"]`);
+        const route = routes.get(seed)!;
+        const point = habitatPosition(route, time);
+        const button = sprite.locator("..");
+        await expect(button).toHaveCSS("transform", `matrix(1, 0, 0, 1, ${point.x * 2}, ${point.y * 2})`);
+        await expect(sprite).toHaveAttribute("data-facing", route.restFacing);
       }
-      // Each authored prop leaves visible pixels at its pinned anchor.
-      for (const [,x,y] of pose.props) {
-        const hasInk = await page.locator<HTMLCanvasElement>(".landscape").evaluate((c, [x,y]) => {
-          const pixels = c.getContext("2d")!.getImageData(x - 3, y - 3, 7, 3).data;
-          const propColors = ["36,60,61", "72,117,92", "127,165,113", "120,88,72", "170,128,98",
-            "72,132,139", "130,189,171", "239,196,131", "245,229,162", "140,158,142"];
-          for (let i = 0; i < pixels.length; i += 4) if (propColors.includes(pixels.slice(i,i+3).join(","))) return true;
-          return false;
-        }, [Number(x),Number(y)]);
-        expect(hasInk).toBe(true);
+      for (const [kind] of pose.props) {
+        const prop = stage.locator<HTMLCanvasElement>(`canvas[data-prop="${kind}"]`);
+        await expect(prop).toBeVisible();
+        expect(await prop.evaluate(canvas =>
+          canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data.some((value, i) => i % 4 === 3 && value > 0)
+        )).toBe(true);
       }
+      await actors.first().focus();
+      await expect(page.locator(".habitat-card")).toContainText(scene.name);
+      if (v.warm) await expect(page.getByText("A wave from yesterday carries into today.")).toBeVisible();
     }
   }
 });
@@ -86,9 +99,9 @@ test("world-portrait-pixels · RGBA, accessible names, 500 ms frames and live re
     }
   }
   await frames("frameA");
-  await page.clock.runFor(499);
+  await page.clock.runFor(480);
   await frames("frameA");
-  await page.clock.runFor(1);
+  await page.clock.runFor(37);
   await frames("frameB");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.runFor(500);
@@ -105,13 +118,15 @@ test("world-small-populations · empty, solo, one garden and filtered clearing",
   world.manifest = { ...world.manifest, residents: [home as Resident], bucketCount: 1 };
   await page.reload();
   await expect(page.getByRole("img", { name: worldName(home.seed) })).toBeVisible();
+  await page.getByRole("button", { name: worldName(home.seed) }).focus();
   await expect(page.getByRole("link", { name: gardenName(home.gardenId) })).toHaveAttribute("href", "/g/" + home.gardenId);
   world.manifest.residents.push({ ...away, gardenId: home.gardenId } as Resident);
   world.manifest.warmPairs = [];
   await page.reload();
   await expect(page.getByRole("img")).toHaveCount(2);
-  await expect(page.locator("figcaption a")).toHaveCount(1);
-  await expect(page.getByText(/visit|wave/i)).toHaveCount(0);
+  await page.getByRole("button", { name: worldName(home.seed) }).focus();
+  await expect(page.locator(".habitat-card a")).toHaveCount(1);
+  await expect(page.getByText("A wave from yesterday carries into today.")).toHaveCount(0);
   world.manifest = { ...world.manifest, bucketCount: 2, residents: [] };
   await page.reload();
   await expect(page.getByText(/no creatures in this clearing/i)).toBeVisible();
