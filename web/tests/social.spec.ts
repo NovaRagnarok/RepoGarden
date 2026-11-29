@@ -15,8 +15,10 @@ test("world-browser-egress · anonymous navigation, motion, return, withdrawal a
   await expect(page.getByRole("img")).toHaveCount(2);
   await page.clock.runFor(1100);
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: worldName(away.seed) }).focus();
   await page.getByRole("link", { name: gardenName(away.gardenId) }).click();
-  await expect(page.getByText("Mood: resting")).toBeVisible();
+  await page.getByRole("button", { name: "sprout" }).focus();
+  await expect(page.locator(".habitat-card")).toContainText("Mood: resting");
   const github = page.getByRole("link", { name: "View on GitHub" });
   await expect(github).toHaveAttribute("href", target + "/links/" + away.seed);
   await github.hover();
@@ -46,7 +48,9 @@ test("world-browser-egress · only following a public link opens its resolver", 
   const resolver = target + "/links/" + away.seed;
   await page.goto("/g/" + away.gardenId);
   const github = page.getByRole("link", { name: "View on GitHub" });
-  await github.focus();
+  await page.getByRole("button", { name: "sprout" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(github).toBeFocused();
   expect(world.calls.some(r => pathOf(r) === resolver)).toBe(false);
   world.followedLink = resolver;
   world.on("GET " + resolver, { status: 404, body: { error: { code: "not_found" } } });
@@ -217,6 +221,7 @@ test("owner sees a partial import retry, a waiting creature and an account refus
   await page.goto("/owner?account=mismatch");
   await expect(page.getByText("Choose your own GitHub account. Organization repositories come later.")).toBeVisible();
   await expect(page.getByText(/finish reading your repositories/)).toBeVisible();
+  await page.locator(".habitat-roster summary").click();
   await expect(page.getByText(/Waiting for a slot/)).toBeVisible();
   await expect(page.getByRole("button",{name:"Unhide"})).toBeVisible();
 });
@@ -230,6 +235,7 @@ test("mode change during unhide removes the unavailable action",async({page,worl
     return {status:503,body:{error:{code:"read_only"}}};
   });
   await page.goto("/owner");
+  await page.locator(".habitat-roster summary").click();
   await page.getByRole("button",{name:"Unhide"}).click();
   await expect(page.getByText(/Publishing and waves are paused/)).toBeVisible();
   await expect(page.getByRole("button",{name:"Unhide"})).toHaveCount(0);
@@ -252,8 +258,11 @@ test("owner summary counts public creatures up to the 50-slot cap",async({page,w
     await page.goto("/owner");
     await expect(page.getByText(message,{exact:true})).toBeVisible();
     await expect(page.getByRole("link",{name:"Change repositories on GitHub"})).toHaveAttribute("href",inventory.settingsUrl);
-    await expect(page.locator(".owner-field world-portrait")).toHaveCount(count+waiting);
+    await expect(page.locator("habitat-scene world-portrait")).toHaveCount(count+waiting);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-    if(waiting) await expect(page.getByText(/Waiting for a slot/)).toBeVisible();
+    if(waiting) {
+      await page.locator(".habitat-roster summary").click();
+      await expect(page.getByText(/Waiting for a slot/)).toBeVisible();
+    }
   }
 });

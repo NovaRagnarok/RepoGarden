@@ -1,7 +1,7 @@
 import { ContractError, gardenName, PUBLIC_GARDEN_CAP, worldName } from "../src/world";
 import type { ResponseBody } from "../src/world";
 import { isClosedError, request, ResponseError } from "./api";
-import { actor, field } from "./habitat";
+import { habitat } from "./habitat";
 import { action, banner, el, gardenLink, link, note } from "./ui";
 import { moderation, wave } from "./social";
 
@@ -118,48 +118,25 @@ export async function ownerPage() {
       : { available: true, names: [] };
     const names = new Map(repoNames.names.map(({ seed, name }) => [seed, name]));
     const roster = me.inventory.map((r) => ({ ...r, name: names.get(r.seed) ?? worldName(r.seed) }));
-    if (roster.length) {
-      const stage = field();
-      stage.classList.add("owner-field");
-      const residents = el("ul");
-      residents.setAttribute("aria-label", "Your creatures");
-      for (const [i, creature] of roster.entries()) {
-        const sprite = actor(creature.seed, [48, 32, i % 2 ? "left" : "right"]);
-        sprite.setAttribute("aria-hidden", "true");
-        residents.append(el(
-          "li",
-          sprite,
-          el("strong", creature.name),
-          el("span", stateLabels[creature.state]),
-        ));
-      }
-      stage.append(residents);
-      section.append(stage);
-      if (!repoNames.available) section.append(note("Couldn't load repository names from GitHub."));
-    }
+    const creatures = roster.map(r => ({
+      ...r,
+      status: stateLabels[r.state],
+      control: r.state !== "hidden" || me.mode === "open"
+        ? action(r.state === "hidden" ? "Unhide" : "Hide", async () => {
+          await request(
+            "PUT /v1/me/creatures/:s",
+            "/v1/me/creatures/" + r.seed,
+            { body: { hidden: r.state !== "hidden" } },
+          );
+          location.replace("/owner");
+        }, status)
+        : undefined,
+    }));
+    section.append(habitat(creatures, { label: "Your garden habitat" }));
+    if (!repoNames.available) section.append(note("Couldn't load repository names from GitHub."));
     section.append(el("p", publicGardenSummary(me.inventory)));
     if (me.settingsUrl)
       section.append(link("Change repositories on GitHub", me.settingsUrl));
-    for (const r of roster) {
-      const row = el("p", r.name, " ");
-      row.className = "owner-creature-control";
-      if (r.state !== "hidden" || me.mode === "open")
-        row.append(
-          action(
-            r.state === "hidden" ? "Unhide" : "Hide",
-            async () => {
-              await request(
-                "PUT /v1/me/creatures/:s",
-                "/v1/me/creatures/" + r.seed,
-                { body: { hidden: r.state !== "hidden" } },
-              );
-              location.replace("/owner");
-            },
-            status,
-          ),
-        );
-      section.append(row);
-    }
     section.append(
       action(
         "Disconnect GitHub",
