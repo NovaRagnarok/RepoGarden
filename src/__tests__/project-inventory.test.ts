@@ -1,3 +1,4 @@
+import "./helpers/test-env";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -22,7 +23,7 @@ import { appendEvent, loadScanSnapshot, readEvents, saveEventsMeta, saveScanSnap
 import { loadMemory, loadProjectHome } from "../lib/memory";
 import { createNote, deleteNote, getNotePath, loadNotes, renameNote, saveNoteBody, setActive } from "../lib/notes";
 import { loadScanCache } from "../lib/scan-cache";
-import { inspectRepo, scanRoots, scanRootsProgressive } from "../lib/scanner";
+import { inspectRepo, inspectRepoPreskeletonAsync, scanRoots, scanRootsProgressive } from "../lib/scanner";
 import { createGardenModel } from "../garden/model";
 import { generateCreatureFrames } from "../lib/sprite";
 import type { ScannedRepo } from "../lib/scanner-types";
@@ -175,6 +176,8 @@ test("project identity invalidates a warm cache when origin changes at the same 
     renameSync(config, config + ".saved");
     const [unreadable] = (await scanRootsProgressive([workspace], {}, 4, { cacheFile })).repos;
     assert.deepEqual(unreadable.project, first.project);
+    assert.equal(first.identityReliable, true);
+    assert.equal(unreadable.identityReliable, false);
     renameSync(config + ".saved", config);
 
     git(repo, "remote", "set-url", "origin", "git@git.example.test:team/second");
@@ -405,5 +408,19 @@ test("project checkout uses the liveliest member and tracks branch and HEAD agai
     assert.equal(loadScanSnapshot()[id].members?.[other].branch, "real-switch");
     assert.equal(loadScanSnapshot()[id].members?.[main].branch, "main");
     assert.deepEqual(refreshed[0].project!.members.map(({ path }) => basename(path)), ["main", "other"]);
+  });
+});
+
+test("project identity reliability distinguishes absent, readable and failed origins", async () => {
+  await withHome(async (workspace) => {
+    const repo = init(workspace);
+    assert.equal((await inspectRepoPreskeletonAsync(repo)).identityReliable, true);
+    git(repo, "remote", "add", "origin", "https://example.test/fixture.git");
+    const prior = await inspectRepoPreskeletonAsync(repo);
+    assert.equal(prior.identityReliable, true);
+    const failed = await inspectRepoPreskeletonAsync(repo, new Map([[join(repo, ".git"),
+      Promise.resolve({ ok: false, code: 128, stdout: "", stderr: "read failed" })]]), prior);
+    assert.equal(failed.identityReliable, false);
+    assert.deepEqual(failed.project, prior.project);
   });
 });

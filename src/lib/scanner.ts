@@ -247,10 +247,10 @@ const checkoutIdentity = (
   dirs: GitDirs,
   config: GitResult,
   prior?: Pick<ScannedRepo, "project" | "remote">
-): Pick<ScannedRepo, "project" | "remote" | "gitDir" | "isMainCheckout"> => {
+): Pick<ScannedRepo, "project" | "remote" | "gitDir" | "isMainCheckout" | "identityReliable"> => {
   const isMainCheckout = dirs.gitDir === dirs.commonDir;
-  const checkout = { isMainCheckout, gitDir: dirs.gitDir };
   const missingOrigin = config.code === 1 && !config.stderr && existsSync(join(dirs.commonDir, "config"));
+  const checkout = { isMainCheckout, gitDir: dirs.gitDir, identityReliable: config.ok || missingOrigin };
   if (!config.ok && !missingOrigin && prior?.project) {
     return { ...checkout, project: prior.project, remote: prior.remote };
   }
@@ -1640,6 +1640,7 @@ export const scanRootsProgressive = async (
           ...cached,
           branch: scan.branch,
           project: scan.project,
+          identityReliable: scan.identityReliable,
           gitDir: scan.gitDir,
           isMainCheckout: scan.isMainCheckout,
           remote: scan.remote,

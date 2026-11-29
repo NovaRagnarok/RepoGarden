@@ -1,6 +1,7 @@
 import { Box, Text, useFocusManager } from "ink";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { PublishScreen } from "./PublishScreen";
 import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
 import { CommandPalette, type CommandPaletteItem } from "@/components/ui/command-palette";
@@ -126,6 +127,7 @@ export const WorkbenchScreen = ({
     selectedChars: 0,
   });
   const [uiMode, setUiMode] = useState<Mode>({ kind: "edit" });
+  const [publishing, setPublishing] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [portraitSectionIndex, setPortraitSectionIndex] = useState(0);
   const [portraitDetailsOpen, setPortraitDetailsOpen] = useState(false);
@@ -617,7 +619,7 @@ export const WorkbenchScreen = ({
   useMouse(
     useCallback(
       (event) => {
-        if (event.kind !== "press" || event.button !== "left") return;
+        if (publishing || event.kind !== "press" || event.button !== "left") return;
 
         // 1) Click on the PORTRAIT / NOTES mode toggle badges.
         // Each bordered Badge: text + 2 paddingX + 2 borders. Gap=1 between them.
@@ -690,6 +692,7 @@ export const WorkbenchScreen = ({
         notes,
         activeId,
         fullWidth,
+        publishing,
         isCompact,
       ]
     )
@@ -698,7 +701,11 @@ export const WorkbenchScreen = ({
   useInput((input, key) => {
     // The command palette owns its own input handler when open. Short-circuit
     // here so editor shortcuts don't fire while the user is navigating it.
-    if (paletteOpen) return;
+    if (publishing || paletteOpen) return;
+    if (workbenchMode === "portrait" && input === "w" && !key.ctrl) {
+      setPublishing(true);
+      return;
+    }
 
     if (uiMode.kind === "naming") {
       // The TextInput owns Enter/Escape via its own focus, but we still need
@@ -1171,6 +1178,8 @@ export const WorkbenchScreen = ({
   const chromeRows = (isCompact ? 13 : 20) + promptRows + expandedActionRows;
   const editorRows = Math.max(6, containerHeight - chromeRows);
 
+  if (publishing) return <PublishScreen scan={checkout} onClose={() => setPublishing(false)} />;
+
   if (responsive.tier === "too-small") {
     return <ResizePrompt columns={columns} rows={rows} title="WORKBENCH" />;
   }
@@ -1431,8 +1440,8 @@ export const WorkbenchScreen = ({
           <Text dimColor color={theme.colors.mutedForeground} wrap="truncate-end">
             {workbenchMode === "portrait"
               ? isCompact
-                ? "o open folder · p copy path · n notes · 1-6 section · esc back"
-                : "o open folder · p copy path · 1-6 section · j/k/←/→ section · enter act/details · n notes · c copy summary · r refresh · ctrl+2 notes · esc back"
+                ? "o open folder · p copy path · w publish · 1-6 section · n notes · esc back"
+                : "o open folder · p copy path · w publish · 1-6 section · j/k/←/→ section · enter act/details · n notes · c copy summary · r refresh · ctrl+2 notes · esc back"
               : isCompact
                 ? "ctrl+1 portrait · ctrl+n new · ctrl+f find · ctrl+p palette · auto-save · esc back"
                 : "ctrl+1 portrait · tab indent · shift+tab outdent · ctrl+←/→ switch · ctrl+n new · ctrl+r rename · ctrl+d delete · ctrl+f find · ctrl+j/b next/prev · ctrl+g line · ctrl+p palette · ctrl+a select all · ctrl+y copy · ctrl+v paste · ctrl+x cut · ctrl+z undo · auto-save · esc back"}
