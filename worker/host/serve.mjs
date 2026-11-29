@@ -57,6 +57,7 @@ export async function serve(env = process.env, outboundService) {
           "content-length",
           "content-type",
           "cookie",
+          "if-none-match",
           "origin",
           "x-github-delivery",
           "x-github-event",

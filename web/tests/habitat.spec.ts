@@ -85,7 +85,7 @@ for (const width of [360, 1280]) {
     world.manifest = { ...world.manifest, residents, warmPairs: [[residents[0].seed, residents[1].seed]] };
     world.owners = true;
     world.on("GET /v1/me", { body: {
-      gardenId: home.gardenId, mode: "open", retrying: false, connected: true,
+      gardenId: home.gardenId, mode: "open", retrying: false, connected: true, publicGarden: false,
       settingsUrl: "https://github.com/settings/installations/17",
       inventory: residents.map(({ seed }, i) => ({
         seed, state: i === 9 ? "waiting" : i === 10 ? "hidden" : "public",

@@ -1,4 +1,4 @@
-import { accountEligible, collision, Context, empty, fail, guard, json, now, type Owner } from "./context";
+import { accountEligible, collision, Context, empty, fail, guard, json, now, publicGardenVisibility, type Owner } from "./context";
 import { installationRepositories, projection, sync } from "./inventory";
 import { isRepoId } from "../src/world/snapshot";
 
@@ -169,21 +169,30 @@ export async function manage(c: Context, owner: Owner) {
         garden,
       )
       .all();
-    const installation = await c
+    const state = await c
       .sql(
-        "SELECT installation_id,failures FROM installations WHERE garden_id=?",
+        `SELECT s.mode, i.installation_id, i.failures, (${publicGardenVisibility}) AS publicGarden
+         FROM settings s JOIN gardens g ON g.id=?
+         LEFT JOIN installations i ON i.garden_id=g.id
+         WHERE s.id=1`,
         garden,
       )
-      .first<{ installation_id: number; failures: number }>();
+      .first<{
+        mode: Awaited<ReturnType<Context["mode"]>>;
+        installation_id: number | null;
+        failures: number | null;
+        publicGarden: number;
+      }>();
+    if (!state) fail("not_found");
     return json({
-      settingsUrl: installation
-        ? "https://github.com/settings/installations/" +
-          installation.installation_id
+      settingsUrl: state.installation_id
+        ? "https://github.com/settings/installations/" + state.installation_id
         : null,
       gardenId: garden,
-      mode: await c.mode(),
-      connected: !!installation,
-      retrying: !!installation?.failures,
+      mode: state.mode,
+      connected: state.installation_id !== null,
+      publicGarden: state.publicGarden === 1,
+      retrying: !!state.failures,
       inventory: inventory.results,
     });
   }

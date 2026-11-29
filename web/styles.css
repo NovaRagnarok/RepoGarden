@@ -379,3 +379,39 @@ button:disabled { opacity: .65; cursor: wait; }
   header nav { gap: 2px; }
   header a { padding-inline: 5px; }
 }
+
+.garden-share {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+.garden-share .share-preview {
+  display: grid;
+  align-items: center;
+  width: min(100%, 640px);
+  min-height: 44px;
+}
+.share-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.garden-share label { width: min(100%, 640px); }
+.garden-share textarea {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--edge);
+  background: var(--inset);
+  color: var(--ink);
+  font: var(--type-small)/1.4 monospace;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+.garden-share { --control-size: 44px; }

@@ -1,4 +1,4 @@
-import { isSeed } from "../src/world";
+import { isSeed } from "../src/world/snapshot";
 
 const families = ["sprout", "mochi", "dewdrop", "bloom"] as const;
 const v1FamilyCount = 96;
