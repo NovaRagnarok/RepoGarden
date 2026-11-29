@@ -70,7 +70,13 @@ export function verifyBackupDacl(saved: Buffer, userSid: string) {
       throw new BackupPermissionError(invalid);
     if (type === "D" || type === "OD") continue;
     if (type !== "A" && type !== "OA") throw new BackupPermissionError(invalid);
-    if (sid !== userSid) throw new BackupPermissionError("This backup file grants access to other accounts.");
+    const currentUser = sid === userSid ||
+      (sid === "LA" && /^S-1-5-21-\d+-\d+-\d+-500$/.test(userSid)) ||
+      (sid === "LG" && userSid.endsWith("-501"));
+    if (!currentUser) {
+      if (!/^(?:[A-Z]{2}|S-\d+(?:-\d+)+)$/.test(sid)) throw new BackupPermissionError(invalid);
+      throw new BackupPermissionError(`This backup file grants access to other accounts (${sid}).`);
+    }
     userGrant = true;
   }
   if (!userGrant) throw new BackupPermissionError(invalid);

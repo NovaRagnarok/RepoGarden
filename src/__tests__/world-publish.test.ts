@@ -254,3 +254,17 @@ test("Windows backup restore requires a protected DACL with only explicit user g
     assert.throws(() => check(dacl), /verify/);
   }
 });
+
+test("Windows backup restore recognizes only the current user's LA or LG alias", () => {
+  const admin = "S-1-5-21-123-456-789-500";
+  const guest = "S-1-5-21-123-456-789-501";
+  const check = (alias: string, user: string) => verifyBackupDacl(
+    Buffer.from(`backup\r\nD:P(A;;FA;;;${alias})\r\n`, "utf16le"), user,
+  );
+  check("LA", admin);
+  check("LG", guest);
+  assert.throws(() => check("LA", guest), /other accounts \(LA\)/);
+  assert.throws(() => check("LG", admin), /other accounts \(LG\)/);
+  assert.throws(() => check("LA", "S-1-5-32-500"), /other accounts \(LA\)/);
+  assert.throws(() => check("WD", admin), /other accounts \(WD\)/);
+});
