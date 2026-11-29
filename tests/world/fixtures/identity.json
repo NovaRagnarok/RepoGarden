@@ -1,26 +1,26 @@
 [
   {
-    "checkout": "main",
-    "secretHex": "0000000000000000000000000000000000000000000000000000000000000000",
-    "projectKey": "fixture.invalid/project/grove",
-    "seed": "96a41ec4902ba85503dce7adc373a122c7b9bc491a28d2dd8586c097d641519a"
+    "secret": "key",
+    "garden": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "repo": 17,
+    "seed": "f6e8699d1db3853c28a7e3e800e380f77c66ab9100d9bdd91824b6953846c705"
   },
   {
-    "checkout": "linked",
-    "secretHex": "0000000000000000000000000000000000000000000000000000000000000000",
-    "projectKey": "fixture.invalid/project/grove",
-    "seed": "96a41ec4902ba85503dce7adc373a122c7b9bc491a28d2dd8586c097d641519a"
+    "secret": "key",
+    "garden": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "repo": 17,
+    "seed": "549059752125a575f11ffe209d4d3109736aca5392eb2a0ccf15b4b551e1b964"
   },
   {
-    "checkout": "main",
-    "secretHex": "0101010101010101010101010101010101010101010101010101010101010101",
-    "projectKey": "fixture.invalid/project/grove",
-    "seed": "382017f3c389ef270da1802034b1100989f04bac4f61a25fead32f02528e0ae2"
+    "secret": "key",
+    "garden": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "repo": 18,
+    "seed": "9153ded34566bc34254e5ba0eca007a1cc8a1e9fb21f7ea6c506cef1b6c90c86"
   },
   {
-    "checkout": "originless",
-    "secretHex": "0000000000000000000000000000000000000000000000000000000000000000",
-    "projectKey": "/fixture/grove/.git",
-    "seed": "80a1d6fc3981b66b654e5e63bfc58d576b52fc2a6c5b0cbaa64e7beb127d4a05"
+    "secret": "other",
+    "garden": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "repo": 17,
+    "seed": "6619cb1447d8cc4cdf54891061ac0690b4f5091e1e66730b4e824435b51e3508"
   }
 ]

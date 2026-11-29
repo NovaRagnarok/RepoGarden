@@ -47,40 +47,6 @@
     "status": 409,
     "body": {
       "error": {
-        "code": "revision_conflict",
-        "currentRevision": 3
-      }
-    },
-    "headers": {
-      "World-Mode": "open"
-    }
-  },
-  {
-    "status": 409,
-    "body": {
-      "error": {
-        "code": "pairing_pending"
-      }
-    },
-    "headers": {
-      "World-Mode": "open"
-    }
-  },
-  {
-    "status": 409,
-    "body": {
-      "error": {
-        "code": "already_approved"
-      }
-    },
-    "headers": {
-      "World-Mode": "open"
-    }
-  },
-  {
-    "status": 409,
-    "body": {
-      "error": {
         "code": "day_changed"
       }
     },
@@ -122,54 +88,10 @@
     }
   },
   {
-    "status": 415,
-    "body": {
-      "error": {
-        "code": "unsupported_media"
-      }
-    },
-    "headers": {
-      "World-Mode": "open"
-    }
-  },
-  {
-    "status": 422,
-    "body": {
-      "error": {
-        "code": "invalid_snapshot"
-      }
-    },
-    "headers": {
-      "World-Mode": "open"
-    }
-  },
-  {
     "status": 422,
     "body": {
       "error": {
         "code": "invalid_target"
-      }
-    },
-    "headers": {
-      "World-Mode": "open"
-    }
-  },
-  {
-    "status": 422,
-    "body": {
-      "error": {
-        "code": "link_unverified"
-      }
-    },
-    "headers": {
-      "World-Mode": "open"
-    }
-  },
-  {
-    "status": 428,
-    "body": {
-      "error": {
-        "code": "precondition_required"
       }
     },
     "headers": {

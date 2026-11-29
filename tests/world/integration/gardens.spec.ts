@@ -1,16 +1,11 @@
+import {repo} from "../github-fixture";
 import { test, expect, type BrowserContext } from "@playwright/test";
-import { join } from "node:path";
-import { readFile } from "node:fs/promises";
+import { readFile,readdir } from "node:fs/promises";
 import { localWorld } from "./local-world";
 import { previousRelease } from "./prior-release";
 
 type World = Awaited<ReturnType<typeof localWorld>>;
 type Owner = Awaited<ReturnType<World["login"]>>;
-const seedA = "a".repeat(64), seedB = "b".repeat(64);
-async function publish(world: World, owner: Owner, seed: string | null, base = 0) {
-  return world.request("/v1/me/snapshot", { method: "PUT", headers: { ...owner.headers, "If-Match": '"' + base + '"' },
-    body: JSON.stringify({ schemaVersion: 1, creatures: seed ? [{ seed, mood: "unknown" }] : [] }) });
-}
 async function profile(ctx: BrowserContext, world: World, owner: Owner) {
   await ctx.addCookies([{ url: world.origin, name: "session", value: owner.cookie.slice("session=".length) }]);
   const page = await ctx.newPage();
@@ -29,8 +24,7 @@ test("two-gardens · two real profiles meet, wave and carry the reply into tomor
   try {
     await world.mode("open");
     const a = await world.login(17), b = await world.login(19);
-    expect((await publish(world, a, seedA)).status).toBe(200);
-    expect((await publish(world, b, seedB)).status).toBe(200);
+    const [seedA,seedB]=[a.seed,b.seed].sort();
     await assertRows(world, "creatures", 2);
     await assertRows(world, "manifest_members", 0);
     await world.tomorrow();
@@ -78,8 +72,7 @@ test("world-operations · live mode changes, withdrawal and revocation survive a
   try {
     await world.mode("open");
     const a = await world.login(17), b = await world.login(19);
-    expect((await publish(world, a, seedA)).status).toBe(200);
-    expect((await publish(world, b, seedB)).status).toBe(200);
+    const seedA=a.seed,seedB=b.seed;
     await world.tomorrow();
     const alice = await profile(contexts[0], world, a), bob = await profile(contexts[1], world, b);
     const manifest = JSON.parse(await readFile(".world/web/.vite/manifest.json", "utf8"));
@@ -108,9 +101,6 @@ test("world-operations · live mode changes, withdrawal and revocation survive a
           await expect(page.getByRole("img")).toHaveCount(0);
         }
       }
-      const write = await publish(world, a, seedB, 1);
-      expect(write.status).toBe(503);
-      expect(await write.json()).toEqual({ error: { code: mode } });
       const wave = await world.request("/v1/waves", { method: "POST", headers: a.headers,
         body: JSON.stringify({ fromSeed: seedA, toSeed: seedB, toGardenId: b.id, day: new Date(world.time).toISOString().slice(0,10) }) });
       expect(wave.status).toBe(503);
@@ -118,10 +108,10 @@ test("world-operations · live mode changes, withdrawal and revocation survive a
     await alice.goto(world.origin + "/owner");
     alice.once("dialog", dialog => dialog.accept());
     await alice.getByRole("button", { name: "Withdraw garden" }).click();
-    await expect(alice.getByRole("link", { name: /Sign in/ })).toBeVisible();
+    await expect(alice.getByRole("button", { name: "Continue with GitHub" })).toBeVisible();
     await bob.goto(world.origin + "/owner");
     await bob.getByRole("button", { name: "Sign out" }).click();
-    await expect(bob.getByRole("link", { name: /Sign in/ })).toBeVisible();
+    await expect(bob.getByRole("button", { name: "Continue with GitHub" })).toBeVisible();
     async function checkRemoval() {
       await assertRows(world, "credentials", 0);
       for (const owner of [a,b]) expect((await world.request("/v1/me", { headers: owner.headers })).status).toBe(401);
@@ -138,4 +128,51 @@ test("world-operations · live mode changes, withdrawal and revocation survive a
     expect((await (await world.request("/v1/meadow")).json()).residents.map(r => r.seed)).toEqual([seedB]);
     await checkRemoval();
   } finally { await Promise.all(contexts.map(c => c.close())); await world.close(); }
+});
+
+test("owner connects and a signed-out visitor sees public and private creatures before midnight",async({browser})=>{
+  const world=await localWorld();
+  const ownerContext=await browser.newContext(),visitorContext=await browser.newContext();
+  try{
+    await world.mode("open");
+    let name="sprout";
+    const selected=()=>[repo(17,17),repo(17,18,true)];
+    world.provider.stub.repositories=selected;
+    world.provider.stub.publicRepo=id=>({...repo(17,id),full_name:"fixture/"+name,html_url:"https://github.com/fixture/"+name});
+    await world.admin("invites/17");
+    const alice=await ownerContext.newPage();
+    await ownerContext.route(world.origin+"/auth/github/start",async route=>{
+      const start=await route.fetch({maxRedirects:0});
+      expect(start.status()).toBe(302);
+      const authorize=new URL(start.headers()["location"]);
+      expect(authorize.origin+authorize.pathname).toBe("https://github.com/login/oauth/authorize");
+      await route.fulfill({response:start,status:303,headers:{...start.headers(),location:world.origin+world.authorize(authorize,17)}});
+    });
+    await alice.goto(world.origin+"/owner");
+    await alice.getByRole("button",{name:"Continue with GitHub"}).click();
+    await expect(alice.getByText("Two creatures are in your public garden. They join the meadow at midnight UTC.")).toBeVisible();
+    await expect(alice.getByRole("link",{name:"Change repositories on GitHub"})).toHaveAttribute("href","https://github.com/settings/installations/117");
+    const page=await visitorContext.newPage();
+    const gardenUrl=world.origin+await alice.getByRole("link",{name:"Open your garden"}).getAttribute("href");
+    await page.goto(gardenUrl);
+    await expect(page.getByRole("img")).toHaveCount(2);
+    await expect(page.getByRole("heading",{name:"sprout"})).toBeVisible();
+    const links=page.getByRole("link",{name:"View on GitHub"});
+    await expect(links).toHaveCount(1);
+    const resolver=await links.getAttribute("href");
+    expect((await world.request(resolver!)).headers.get("location")).toBe("https://github.com/fixture/sprout");
+    name="renamed";await page.reload();
+    await expect(page.getByRole("heading",{name:"renamed"})).toBeVisible();
+    expect((await (await world.request("/v1/meadow")).json()).residents).toHaveLength(0);
+    await world.tomorrow();await page.goto(world.origin);
+    await expect(page.getByRole("img")).toHaveCount(2);
+    await alice.getByRole("button",{name:"Hide",exact:true}).first().click();
+    await expect(alice.getByRole("button",{name:"Unhide"})).toHaveCount(1);
+    await page.goto(gardenUrl);await expect(page.getByRole("img")).toHaveCount(1);
+    for(const asset of await readdir(".world/web/assets")) {
+      const response=await world.request("/assets/"+asset);
+      expect((await response.text())+JSON.stringify([...response.headers])).not.toContain("PRIVATE_SENTINEL");
+    }
+    expect(await page.content()).not.toContain("PRIVATE_SENTINEL");
+  }finally{await Promise.all([ownerContext.close(),visitorContext.close()]);await world.close();}
 });

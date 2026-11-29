@@ -3,74 +3,159 @@ import {
   digest,
   empty,
   fail,
-  json,
+  guard,
+  collision,
   now,
   redirect,
   token,
 } from "./context";
 import { isRepoId } from "../src/world/snapshot";
+import { github, pages } from "./github";
+import { sync } from "./inventory";
+interface AuthIntent {
+  garden_id: string | null;
+  session_digest: string | null;
+  pkce_verifier: string | null;
+  generation: number;
+  expires_at: number;
+}
+// An anonymous start snapshots the latest change. Once GitHub identifies the
+// owner, only a change for that numeric account can invalidate the callback.
+const ownerGeneration =
+  "COALESCE((SELECT generation FROM authorization_changes WHERE github_id=?),0)";
+function checkAuthGuard(error: unknown): never {
+  if (collision(error)) fail("expired_or_used");
+  throw error;
+}
 const cookie = (name: string, value: string, seconds: number) =>
   `${name}=${value}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=${seconds}`;
-export async function github(url: string, init?: RequestInit) {
-  let response: Response;
-  const headers = new Headers(init?.headers);
-  headers.set("Accept", "application/json");
-  headers.set("User-Agent", "RepoGarden");
-  try {
-    response = await fetch(url, {
-      ...init,
-      redirect: "manual",
-      headers,
-    });
-  } catch {
-    fail("upstream_unavailable");
-  }
-  if (!response.ok) {
-    if (response.status === 404) return null;
-    fail("upstream_unavailable");
-  }
-  try {
-    return await response.json<Record<string, unknown>>();
-  } catch {
-    fail("upstream_unavailable");
-  }
+
+async function startInstall(
+  c: Context,
+  garden: string,
+  session: string,
+  githubId: number,
+  intent: AuthIntent,
+) {
+  const state = token(),
+    browser = token();
+  const created = await c
+    .sql(
+      `INSERT INTO install_intents SELECT ?,?,?,?,?,?,NULL WHERE ${ownerGeneration}<=? AND ?>?`,
+      await digest(state),
+      await digest(browser),
+      garden,
+      session,
+      now() + 300,
+      intent.generation,
+      githubId,
+      intent.generation,
+      intent.expires_at,
+      now(),
+    )
+    .run();
+  if (!created.meta.changes) fail("expired_or_used");
+  return redirect(
+    "https://github.com/apps/" +
+      encodeURIComponent(c.env.GITHUB_APP_SLUG) +
+      "/installations/new?state=" +
+      state,
+    302,
+    cookie("oauth", browser, 300),
+  );
 }
+async function personalInstallation(
+  c: Context,
+  bearer: string,
+  ownerId: number,
+  expected?: number,
+) {
+  for await (const page of pages("/user/installations", bearer)) {
+    if (!Array.isArray(page.installations)) fail("upstream_unavailable");
+    const installation = page.installations.find(
+      (i) =>
+        isRepoId(i.id) &&
+        (expected === undefined || i.id === expected) &&
+        String(i.app_id) === c.env.GITHUB_APP_ID &&
+        i.account?.type === "User" &&
+        i.account.id === ownerId &&
+        !i.suspended_at,
+    );
+    if (installation) return installation.id as number;
+  }
+  return null;
+}
+
+async function bind(
+  c: Context,
+  garden: string,
+  session: string,
+  installation: number,
+  githubId: number,
+  intent: AuthIntent,
+) {
+  await c.env.DB.batch([
+    guard(
+      c,
+      `EXISTS(SELECT 1 FROM credentials c JOIN gardens g ON g.id=c.garden_id JOIN invites i ON i.github_id=g.github_id
+      WHERE c.digest=? AND g.id=? AND c.expires_at>? AND ${ownerGeneration}<=? AND ?>?) AND (SELECT mode FROM settings)='open'`,
+      session,
+      garden,
+      now(),
+      githubId,
+      intent.generation,
+      intent.expires_at,
+      now(),
+    ),
+    c.sql(
+      "INSERT INTO installations(garden_id,installation_id) VALUES(?,?) ON CONFLICT(garden_id) DO NOTHING",
+      garden,
+      installation,
+    ),
+  ]).catch(checkAuthGuard);
+  return redirect(
+    (await sync(c, garden)) ? "/owner" : "/owner?sync=retry",
+    303,
+  );
+}
+
 export async function auth(c: Context) {
   const path = c.url.pathname,
-    params = c.url.searchParams,
-    db = c.env.DB,
-    method = c.req.method;
-  const client = c.env.GITHUB_CLIENT_ID,
-    callback = c.url.origin + "/auth/github/callback";
+    params = c.url.searchParams;
+  const callback = c.url.origin + "/auth/github/callback";
   const ip = c.req.headers.get("CF-Connecting-IP") ?? "local";
-  if (method === "GET" && path === "/auth/github/start") {
+  if (c.req.method === "DELETE" && path === "/v1/me/session") {
+    const owner = await c.owner();
+    await c.sql("DELETE FROM credentials WHERE digest=?", owner.digest).run();
+    const response = empty();
+    response.headers.set("Set-Cookie", cookie("session", "", 0));
+    return response;
+  }
+  if (c.req.method === "POST" && path === "/auth/github/start") {
+    if (c.req.headers.get("origin") !== c.url.origin) fail("forbidden");
     await c.limit(ip, "auth", 300, 20);
-    const pair = params.get("pair");
-    if (
-      pair !== null &&
-      !(await c
-        .sql("SELECT id FROM pairings WHERE id=? AND expires_at>?", pair, now())
-        .first())
-    )
-      fail("expired_or_used");
     const state = token(),
       browser = token(),
       verifier = token();
+    const owner = await c.viewer();
     await c
       .sql(
-        "INSERT INTO oauth_states VALUES(?,?,?,?,?)",
+        `INSERT INTO install_intents SELECT ?,?,?,?,?,COALESCE(MAX(generation),0),?
+         FROM authorization_changes WHERE ? IS NULL OR github_id=?`,
         await digest(state),
         await digest(browser),
-        verifier,
-        pair,
+        owner?.id ?? null,
+        owner?.digest ?? null,
         now() + 300,
+        verifier,
+        owner?.github_id ?? null,
+        owner?.github_id ?? null,
       )
       .run();
     const query = new URLSearchParams({
-      client_id: client,
+      client_id: c.env.GITHUB_CLIENT_ID,
       redirect_uri: callback,
       state,
-      scope: "",
       code_challenge_method: "S256",
       code_challenge: await digest(verifier),
     });
@@ -80,164 +165,110 @@ export async function auth(c: Context) {
       cookie("oauth", browser, 300),
     );
   }
-  if (method === "GET" && path === "/auth/github/callback") {
-    await c.limit(ip, "auth_callback", 300, 40);
-    const state = params.get("state"),
-      browser = c.cookie("oauth");
-    if (!state || !browser) fail("invalid_request");
-    const saved = await c
-      .sql(
-        "DELETE FROM oauth_states WHERE state_digest=? AND browser_digest=? AND expires_at>? RETURNING *",
-        await digest(state),
-        await digest(browser),
-        now(),
-      )
-      .first<{ pkce_verifier: string; pair_id: string | null }>();
-    if (!saved) fail("expired_or_used");
-    if (params.has("error")) fail("forbidden");
-    const code = params.get("code");
-    if (!code) fail("invalid_request");
-    const grant = await github("https://github.com/login/oauth/access_token", {
+  if (c.req.method !== "GET" || path !== "/auth/github/callback") return;
+  await c.limit(ip, "auth_callback", 300, 40);
+  const state = params.get("state"),
+    browser = c.cookie("oauth");
+  if (!state || !browser) fail("invalid_request");
+  const args = [await digest(state), await digest(browser), now()];
+  const saved = await c
+    .sql(
+      "DELETE FROM install_intents WHERE state_digest=? AND browser_digest=? AND expires_at>? RETURNING *",
+      ...args,
+    )
+    .first<AuthIntent>();
+  if (!saved) fail("expired_or_used");
+  if (params.has("error")) return redirect("/owner", 303);
+  const code = params.get("code");
+  if (!code) fail("invalid_request");
+  const sessionOwner = saved.session_digest ? await c.owner() : null;
+  if (
+    saved.session_digest &&
+    (sessionOwner?.id !== saved.garden_id ||
+      sessionOwner?.digest !== saved.session_digest)
+  )
+    fail("forbidden");
+  const grant = await (
+    await github("https://github.com/login/oauth/access_token", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        client_id: client,
+        client_id: c.env.GITHUB_CLIENT_ID,
         client_secret: c.env.GITHUB_CLIENT_SECRET,
-        code,
         redirect_uri: callback,
-        code_verifier: saved.pkce_verifier,
+        code,
+        ...(saved.pkce_verifier ? { code_verifier: saved.pkce_verifier } : {}),
       }),
-    });
-    if (
-      !grant ||
-      grant.scope !== "" ||
-      typeof grant.access_token !== "string" ||
-      !grant.access_token
-    )
-      fail("forbidden");
-    const user = await github("https://api.github.com/user", {
+    })
+  ).json<{ access_token: string }>();
+  if (!grant.access_token) fail("forbidden");
+  const user = await (
+    await github("https://api.github.com/user", {
       headers: { Authorization: "Bearer " + grant.access_token },
-    });
-    if (!user || !isRepoId(user.id)) fail("forbidden");
-    const session = token(),
-      ttl = 7 * 86400;
-    const [, issued] = await db.batch([
-      c.sql(
-        "INSERT INTO gardens(id,github_id) SELECT ?,github_id FROM invites WHERE github_id=? AND (SELECT mode FROM settings)='open' ON CONFLICT(github_id) DO NOTHING",
-        Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
-          b.toString(16).padStart(2, "0"),
-        ).join(""),
-        user.id,
-      ),
-      c.sql(
-        "INSERT INTO credentials SELECT ?,id,'session',? FROM gardens WHERE github_id=?",
-        await digest(session),
-        now() + ttl,
-        user.id,
-      ),
-    ]);
-    if (!issued.meta.changes) {
-      const mode = await c.mode();
-      fail(mode === "open" ? "forbidden" : mode);
-    }
-    return redirect(
-      saved.pair_id ? "/pair/" + saved.pair_id : "/owner",
-      303,
-      cookie("session", session, ttl),
-    );
+    })
+  ).json<{ id: number }>();
+  if (!isRepoId(user.id)) fail("forbidden");
+  if (!saved.pkce_verifier && sessionOwner) {
+    const id = Number(params.get("installation_id"));
+    if (
+      !isRepoId(id) ||
+      user.id !== sessionOwner.github_id ||
+      !(await personalInstallation(c, grant.access_token, user.id, id))
+    )
+      return redirect("/owner?account=mismatch", 303);
+    return bind(c, sessionOwner.id, sessionOwner.digest, id, user.id, saved);
   }
-  if (method === "DELETE" && path === "/v1/me/credential") {
-    const owner = await c.owner();
-    await c.sql("DELETE FROM credentials WHERE digest=?", owner.digest).run();
-    const res = empty();
-    if (owner.kind === "session")
-      res.headers.set("Set-Cookie", cookie("session", "", 0));
-    return res;
-  }
-  if (method !== "POST") return;
-  if (path === "/v1/pairings") {
-    const { challenge } = await c.body("POST /v1/pairings");
-    await c.limit(ip, "pair", 300, 15);
-    const id = token(),
-      expiresAt = now() + 300;
-    const res = await c
+  if (
+    saved.garden_id &&
+    !(await c
       .sql(
-        "INSERT INTO pairings SELECT ?,?,NULL,? FROM settings WHERE mode='open'",
-        id,
-        challenge,
-        expiresAt,
+        "SELECT 1 FROM gardens WHERE id=? AND github_id=?",
+        saved.garden_id,
+        user.id,
       )
-      .run();
-    if (!res.meta.changes)
-      fail((await c.mode()) === "closed" ? "closed" : "read_only");
-    return json(
-      { id, expiresAt, approvalUrl: c.url.origin + "/pair/" + id },
-      201,
-    );
-  }
-  const match = path.match(/^\/v1\/pairings\/([\w-]+)\/(approve|redeem)$/);
-  if (!match) return;
-  const [, id, action] = match;
-  if (action === "approve") {
-    const owner = await c.owner();
-    if (owner.kind !== "session") fail("forbidden");
-    await c.body("POST /v1/pairings/:id/approve");
-    const updated = await c
-      .sql(
-        "UPDATE pairings SET approved_garden_id=? WHERE id=? AND expires_at>? AND approved_garden_id IS NULL AND (SELECT mode FROM settings)='open'",
-        owner.id,
-        id,
-        now(),
-      )
-      .run();
-    if (!updated.meta.changes) {
-      const mode = await c.mode();
-      if (mode !== "open") fail(mode);
-      if (
-        await c
-          .sql("SELECT id FROM pairings WHERE id=? AND expires_at>?", id, now())
-          .first()
-      )
-        fail("already_approved");
-      fail("expired_or_used");
-    }
-    return json({ approved: true });
-  }
-  await c.limit(ip, "redeem", 300, 120);
-  const { verifier } = await c.body("POST /v1/pairings/:id/redeem"),
-    challenge = await digest(verifier);
-  const credential = token(),
-    expiresAt = now() + 30 * 86400;
-  const ready =
-    "id=? AND challenge=? AND expires_at>? AND approved_garden_id IS NOT NULL AND (SELECT mode FROM settings)='open'";
-  const args = [id, challenge, now()];
-  const [, used] = await db.batch<{ approved_garden_id: string }>([
-    c.sql(
-      `INSERT INTO credentials SELECT ?,approved_garden_id,'cli',? FROM pairings WHERE ${ready}`,
-      await digest(credential),
-      expiresAt,
-      ...args,
-    ),
-    c.sql(
-      `DELETE FROM pairings WHERE ${ready} RETURNING approved_garden_id`,
-      ...args,
-    ),
-  ]);
-  if (used.results[0])
-    return json({
-      credential,
-      gardenId: used.results[0].approved_garden_id,
-      expiresAt,
-    });
-  const mode = await c.mode();
-  if (mode !== "open") fail(mode);
-  const pending = await c
-    .sql(
-      "SELECT challenge FROM pairings WHERE id=? AND expires_at>?",
-      id,
+      .first())
+  )
+    return redirect("/owner?account=mismatch", 303);
+  const secret = token(),
+    session = await digest(secret),
+    ttl = 7 * 86400;
+  const [, , issued] = await c.env.DB.batch<{ garden_id: string }>([
+    guard(
+      c,
+      `${ownerGeneration}<=? AND ?>?`,
+      user.id,
+      saved.generation,
+      saved.expires_at,
       now(),
+    ),
+    c.sql(
+      "INSERT INTO gardens(id,github_id) SELECT lower(hex(randomblob(16))),github_id FROM invites WHERE github_id=? AND (SELECT mode FROM settings)='open' ON CONFLICT DO NOTHING",
+      user.id,
+    ),
+    c.sql(
+      "INSERT INTO credentials SELECT ?,id,'session',? FROM gardens WHERE github_id=? RETURNING garden_id",
+      session,
+      now() + ttl,
+      user.id,
+    ),
+  ]).catch(checkAuthGuard);
+  const garden = issued.results[0]?.garden_id as string;
+  if (!garden) fail("forbidden");
+  const available = await c
+    .sql(
+      `SELECT 1 FROM invites WHERE github_id=? AND (SELECT mode FROM settings)='open'
+    AND NOT EXISTS(SELECT 1 FROM installations WHERE garden_id=?)`,
+      user.id,
+      garden,
     )
     .first();
-  if (!pending) fail("expired_or_used");
-  fail(pending.challenge === challenge ? "pairing_pending" : "forbidden");
+  let res = redirect("/owner", 303);
+  if (available) {
+    const id = await personalInstallation(c, grant.access_token, user.id);
+    res = id
+      ? await bind(c, garden, session, id, user.id, saved)
+      : await startInstall(c, garden, session, user.id, saved);
+  }
+  res.headers.append("Set-Cookie", cookie("session", secret, ttl));
+  return res;
 }

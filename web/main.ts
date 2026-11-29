@@ -17,8 +17,9 @@ async function meadowPage() {
   } else {
     section.append(field(), el("h2", "A quiet meadow"), el("p", data.bucketCount
       ? "There are no creatures in this clearing today."
-      : "No creatures in the meadow today. Invited publishers can share a project from the RepoGarden Workbench. New creatures arrive at midnight UTC."));
+      : "No creatures in the meadow today. New creatures arrive at midnight UTC."));
   }
+  section.append(link("Your garden", "/owner"));
   if (data.bucketCount > 1) {
     const nav = el("nav");
     nav.setAttribute("aria-label", "Clearings");
@@ -35,7 +36,6 @@ async function page() {
   if (path === "/owner") return ownerPage();
   const [, kind, id, extra] = path.split("/");
   if (extra === undefined && kind === "g" && isGardenId(id)) return gardenPage(id);
-  if (extra === undefined && kind === "pair" && id) return ownerPage(decodeURIComponent(id));
   throw new ContractError("not_found");
 }
 

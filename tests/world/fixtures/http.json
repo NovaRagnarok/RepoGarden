@@ -36,18 +36,6 @@
     ]
   },
   {
-    "route": "GET /pair/:id",
-    "method": "GET",
-    "path": "/pair/pair1",
-    "status": 200,
-    "response": "<!doctype html><title>Shared garden</title>",
-    "auth": "P",
-    "specificFailures": [
-      404,
-      503
-    ]
-  },
-  {
     "route": "GET /assets/:file",
     "method": "GET",
     "path": "/assets/fixture.js",
@@ -60,13 +48,10 @@
     ]
   },
   {
-    "route": "GET /auth/github/start",
-    "method": "GET",
+    "route": "POST /auth/github/start",
+    "method": "POST",
     "path": "/auth/github/start",
     "status": 302,
-    "query": {
-      "pair": "pair1"
-    },
     "responseHeaders": {
       "Location": "https://github.com/login/oauth/authorize?state=fixture&code_challenge_method=S256&code_challenge=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     },
@@ -99,78 +84,17 @@
     ]
   },
   {
-    "route": "POST /v1/pairings",
-    "method": "POST",
-    "path": "/v1/pairings",
-    "status": 201,
-    "request": {
-      "challenge": "ZtNPunH49FD35FWYhT5Tv8I7vRKQJ8uxMaL0_9eHjNA"
-    },
-    "response": {
-      "id": "pair1",
-      "approvalUrl": "https://world.invalid/pair/pair1",
-      "expiresAt": 1795997100
-    },
-    "auth": "P",
-    "specificFailures": [
-      400,
-      429,
-      503
-    ],
-    "responseHeaders": {
-      "World-Mode": "open"
-    }
-  },
-  {
-    "route": "POST /v1/pairings/:id/approve",
-    "method": "POST",
-    "path": "/v1/pairings/pair1/approve",
-    "status": 200,
-    "request": {},
-    "response": {
-      "approved": true
-    },
-    "auth": "B",
-    "specificFailures": [
-      403,
-      409,
-      410
-    ],
-    "responseHeaders": {
-      "World-Mode": "open"
-    }
-  },
-  {
-    "route": "POST /v1/pairings/:id/redeem",
-    "method": "POST",
-    "path": "/v1/pairings/pair1/redeem",
-    "status": 200,
-    "request": {
-      "verifier": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-    },
-    "response": {
-      "credential": "fixture",
-      "gardenId": "00000000000000000000000000000001",
-      "expiresAt": 1796097100
-    },
-    "auth": "P",
-    "specificFailures": [
-      403,
-      409,
-      410
-    ],
-    "responseHeaders": {
-      "World-Mode": "open"
-    }
-  },
-  {
     "route": "GET /v1/me",
     "method": "GET",
     "path": "/v1/me",
     "status": 200,
     "response": {
       "gardenId": "00000000000000000000000000000001",
-      "mode": "open"
+      "mode": "open",
+      "connected": true,
+      "retrying": false,
+      "settingsUrl": "https://github.com/settings/installations/1",
+      "inventory": []
     },
     "auth": "O",
     "specificFailures": [
@@ -181,133 +105,59 @@
     }
   },
   {
-    "route": "DELETE /v1/me/credential",
+    "route": "DELETE /v1/me/session",
     "method": "DELETE",
-    "path": "/v1/me/credential",
+    "path": "/v1/me/session",
     "status": 204,
     "auth": "O",
     "specificFailures": [
-      401
+      401,
+      403
     ],
     "responseHeaders": {
       "World-Mode": "open"
     }
   },
   {
-    "route": "GET /v1/me/snapshot",
-    "method": "GET",
-    "path": "/v1/me/snapshot",
-    "status": 200,
-    "responseHeaders": {
-      "ETag": "\"0\"",
-      "World-Mode": "open"
-    },
-    "response": {
-      "revision": 0,
-      "snapshot": {
-        "schemaVersion": 1,
-        "creatures": []
-      }
-    },
+    "route": "DELETE /v1/me/installation",
+    "method": "DELETE",
+    "path": "/v1/me/installation",
+    "status": 204,
     "auth": "O",
     "specificFailures": [
-      401
-    ]
-  },
-  {
-    "route": "POST /v1/me/link-check",
-    "method": "POST",
-    "path": "/v1/me/link-check",
-    "status": 200,
-    "request": {
-      "publicRepoId": 17
-    },
-    "response": {
-      "publicRepoId": 17,
-      "url": "https://github.com/example/fixture",
-      "proof": "fixture-proof",
-      "expiresAt": 1795997100
-    },
-    "auth": "O",
-    "specificFailures": [
-      422,
-      429,
-      503
+      401,
+      403
     ],
     "responseHeaders": {
       "World-Mode": "open"
     }
   },
   {
-    "route": "PUT /v1/me/snapshot",
+    "route": "PUT /v1/me/creatures/:s",
     "method": "PUT",
-    "path": "/v1/me/snapshot",
-    "status": 200,
-    "requestHeaders": {
-      "If-Match": "\"0\"",
-      "World-Link-Proof": "WyJmaXh0dXJlLXByb29mIl0"
-    },
-    "responseHeaders": {
-      "ETag": "\"1\"",
-      "World-Mode": "open"
-    },
-    "requestUtf8": "{\"schemaVersion\":1,\"creatures\":[{\"seed\":\"0000000000000000000000000000000000000000000000000000000000000001\",\"mood\":\"unknown\"},{\"seed\":\"0000000000000000000000000000000000000000000000000000000000000002\",\"mood\":\"active\",\"publicRepoId\":17}]}",
-    "request": {
-      "schemaVersion": 1,
-      "creatures": [
-        {
-          "seed": "0000000000000000000000000000000000000000000000000000000000000001",
-          "mood": "unknown"
-        },
-        {
-          "seed": "0000000000000000000000000000000000000000000000000000000000000002",
-          "mood": "active",
-          "publicRepoId": 17
-        }
-      ]
-    },
-    "response": {
-      "revision": 1,
-      "snapshot": {
-        "schemaVersion": 1,
-        "creatures": [
-          {
-            "seed": "0000000000000000000000000000000000000000000000000000000000000001",
-            "mood": "unknown"
-          },
-          {
-            "seed": "0000000000000000000000000000000000000000000000000000000000000002",
-            "mood": "active",
-            "publicRepoId": 17
-          }
-        ]
-      }
-    },
+    "path": "/v1/me/creatures/0000000000000000000000000000000000000000000000000000000000000001",
+    "status": 204,
     "auth": "O",
     "specificFailures": [
-      400,
-      409,
-      413,
-      415,
-      422,
-      428,
-      429,
-      503
-    ]
+      401,
+      403
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    },
+    "request": {
+      "hidden": true
+    }
   },
   {
     "route": "DELETE /v1/me/garden",
     "method": "DELETE",
     "path": "/v1/me/garden",
     "status": 204,
-    "requestHeaders": {
-      "If-Match": "\"1\""
-    },
     "auth": "O",
     "specificFailures": [
-      400,
-      409,
-      428
+      401,
+      403
     ],
     "responseHeaders": {
       "World-Mode": "open"
@@ -324,12 +174,12 @@
         {
           "seed": "0000000000000000000000000000000000000000000000000000000000000001",
           "mood": "unknown",
-          "linked": false
+          "name": null
         },
         {
           "seed": "0000000000000000000000000000000000000000000000000000000000000002",
           "mood": "active",
-          "linked": true
+          "name": "sprout"
         }
       ]
     },

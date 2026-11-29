@@ -5,18 +5,15 @@ import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { Miniflare, Log, LogLevel, Request } from "miniflare";
 
-const config = JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url)));
+const config = JSON.parse(
+  readFileSync(new URL("../wrangler.jsonc", import.meta.url)),
+);
 const built = fileURLToPath(new URL("../../.world/", import.meta.url));
 const origin = "https://repogarden.clevercat.app";
 
-export async function serve(env = process.env) {
+export async function serve(env = process.env, outboundService) {
   const bindings = {};
-  for (const key of [
-    "GITHUB_CLIENT_ID",
-    "GITHUB_CLIENT_SECRET",
-    "PROOF_SECRET",
-    "OPERATOR_TOKEN",
-  ]) {
+  for (const key of Object.keys(config.vars)) {
     if (!env[key]) throw new Error("Missing " + key);
     bindings[key] = env[key];
   }
@@ -25,6 +22,7 @@ export async function serve(env = process.env) {
     name: config.name,
     host: "127.0.0.1",
     cf: false,
+    outboundService,
     log: new Log(LogLevel.NONE),
     modules: true,
     compatibilityDate: config.compatibility_date,
@@ -32,7 +30,11 @@ export async function serve(env = process.env) {
     bindings,
     d1Databases: { DB: config.d1_databases[0].database_id },
     d1Persist: join(env.WORLD_STATE_DIR, "v3/d1"),
-    assets: { directory: join(built, "web"), binding: "ASSETS", workerName: config.name },
+    assets: {
+      directory: join(built, "web"),
+      binding: "ASSETS",
+      workerName: config.name,
+    },
   });
 
   try {
@@ -55,9 +57,10 @@ export async function serve(env = process.env) {
           "content-length",
           "content-type",
           "cookie",
-          "if-match",
           "origin",
-          "world-link-proof",
+          "x-github-delivery",
+          "x-github-event",
+          "x-hub-signature-256",
         ]) {
           if (req.headers[key] !== undefined) headers[key] = req.headers[key];
         }
@@ -84,8 +87,8 @@ export async function serve(env = process.env) {
       server.once("error", reject);
       server.listen(Number(env.PORT ?? 3071), "127.0.0.1", resolve);
     });
-    async function scheduled() {
-      const result = await worker.scheduled({ cron: "0 0 * * *" });
+    async function scheduled(cron = "0 0 * * *") {
+      const result = await worker.scheduled({ cron });
       if (result.outcome !== "ok") throw new Error("Scheduled handler failed");
     }
     let timer,
@@ -107,13 +110,23 @@ export async function serve(env = process.env) {
       );
     }
     arm();
+    let polling;
+    const pollTimer = setInterval(() => {
+      polling ??= scheduled("*/5 * * * *")
+        .catch(() => console.error("Garden sync failed"))
+        .finally(() => {
+          polling = undefined;
+        });
+    }, 300000);
     return {
       port: server.address().port,
       scheduled,
       async close() {
         stopping = true;
         clearTimeout(timer);
+        clearInterval(pollTimer);
         await new Promise((resolve) => server.close(resolve));
+        await polling;
         await running?.catch(() => {});
         await mf.dispose();
       },
@@ -126,5 +139,6 @@ export async function serve(env = process.env) {
 
 if (import.meta.main) {
   const host = await serve();
-  for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => host.close());
+  for (const signal of ["SIGTERM", "SIGINT"])
+    process.once(signal, () => host.close());
 }

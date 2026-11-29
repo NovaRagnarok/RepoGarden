@@ -9,9 +9,7 @@ Garden shows one creature per project. Enter resumes the checkout behind
 the creature's activity. The Workbench names that checkout in the next
 move and lets the user switch which checkout to open or copy.
 
-The optional shared garden is built and merged (PRs #104–#110) and is
-ready to deploy as an invite beta. Nothing is deployed yet, and ordinary
-CLI sessions stay offline. No build run is active.
+The website connects selected personal GitHub repositories to the existing garden. Terminal startup and scanning stay offline.
 
 ## Current state
 
@@ -23,17 +21,16 @@ CLI sessions stay offline. No build run is active.
 - On PR #100, the owner-scale Garden went from 180 creatures and 23 pages to
   103 creatures and 13 pages. Ten of 19 projects with a commit in the last
   seven days appeared on pages 1–3.
-- The package is version 0.9.4 and uses Node 22+ and pinned pnpm 10.32.1.
+- The checkout is version 0.10.0-beta.0 and uses Node 22+ and pinned pnpm 10.32.1.
   CI checks Linux, macOS, and Windows, plus Linux TUI and pack smoke.
 - npm `latest` is still the 0.9.4 published on 2026-06-10, which predates
   M1–M3 and project grouping. Publishing a new version is a release-owner
   decision.
-- The invite beta passed local integration against migrated D1. Two real browser sessions exchanged waves, both clients observed closure, and withdrawal and revocation survived a Worker and asset rollback. The packed CLI passed its offline, pairing, exact-byte publication and withdrawal checks.
-- The local rehearsal covered 50 gardens, 500 creatures and 1,000 prior-day waves. The [operations runbook](worker/RUNBOOK.md#rollover-measurement) records timings and hosted capacity checks.
+- The GitHub App replaces Workbench publication. Migration 0003 retains garden URLs, admission and moderation. The hosted installation and removal drill is pending.
 
 ## Single next action
 
-The release owner follows the [invite beta release checklist](worker/RUNBOOK.md#owner-release-checklist) to configure the service, run the removal drill and publish the approved npm beta.
+The release owner follows the [shared garden runbook](worker/RUNBOOK.md) to deploy the reviewed commit closed and verify Sprout from a signed-out browser.
 
 ## Definition of ON
 

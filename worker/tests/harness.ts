@@ -1,3 +1,4 @@
+import { bindings, fakeGitHub } from "../../tests/world/github-fixture";
 import "./home";
 import {
   WORLD_MODE_HEADER,
@@ -21,8 +22,6 @@ export const origin = "https://world.invalid",
   second = "2".padStart(32, "0");
 export const hash = (s: string) =>
   createHash("sha256").update(s).digest("base64url");
-export const observedRoutes = new Set<string>(),
-  observedErrors = new Set<string>();
 const routePatterns = http.map((row) => ({
   ...row,
   pattern: new RegExp(
@@ -39,21 +38,21 @@ const bundle = build({
     target: "es2022",
   },
 });
-export async function fixture(t: TestContext) {
+export async function fixture(
+  t: TestContext,
+  beforeUpgrade?: (
+    db: Awaited<ReturnType<Miniflare["getD1Database"]>>,
+  ) => Promise<void>,
+) {
   const result = await bundle;
-  const stub = {
-    id: 17,
-    scope: "",
-    login: "original",
-    full_name: "example/fixture",
-    owner: { type: "User", id: 17 },
-    private: false,
-    visibility: "public",
-    outage: false,
-    challenge: "",
-    beforeRepo: async () => {},
-  };
+  const provider = fakeGitHub();
+  const stub = { ...provider, id: 17, challenge: "" };
+  const runtimeLogs: string[] = [];
   const options = {
+    handleRuntimeStdio(stdout, stderr) {
+      for (const stream of [stdout, stderr])
+        stream.on("data", (chunk) => runtimeLogs.push(String(chunk)));
+    },
     d1Persist: await mkdtemp(join(process.env.HOME!, "d1-")),
     modules: true,
     cf: false,
@@ -64,7 +63,7 @@ export async function fixture(t: TestContext) {
       GITHUB_CLIENT_ID: "fixture",
       GITHUB_CLIENT_SECRET: "fixture",
       OPERATOR_TOKEN: "operator",
-      PROOF_SECRET: "fixture",
+      ...bindings,
     },
     serviceBindings: {
       ASSETS: (req) =>
@@ -74,26 +73,14 @@ export async function fixture(t: TestContext) {
     },
     outboundService: async (req) => {
       const url = new URL(req.url);
-      if (stub.outage) return new Response(null, { status: 503 });
+
       if (url.href === "https://github.com/login/oauth/access_token") {
         const body = await req.json();
-        assert.equal(hash(body.code_verifier), stub.challenge);
-        return Response.json({ scope: stub.scope, access_token: "ephemeral" });
+        if (body.code_verifier)
+          assert.equal(hash(body.code_verifier), stub.challenge);
+        return Response.json({ access_token: String(stub.id) });
       }
-      if (url.href === "https://api.github.com/user") {
-        assert.equal(req.headers.get("authorization"), "Bearer ephemeral");
-        return Response.json({ id: stub.id, login: stub.login });
-      }
-      if (url.href === "https://api.github.com/repositories/17") {
-        await stub.beforeRepo();
-        assert.equal(req.headers.get("authorization"), null);
-        return Response.json({
-          ...stub,
-          id: 17,
-          html_url: "https://github.com/" + stub.full_name,
-        });
-      }
-      throw Error("Unexpected outbound request");
+      return provider.api(req as unknown as Request);
     },
   } satisfies ConstructorParameters<typeof Miniflare>[0];
   const mf = new Miniflare(options);
@@ -106,12 +93,14 @@ export async function fixture(t: TestContext) {
     });
     assert.equal((await mf.dispatchFetch(origin)).status, 503);
     await mf.setOptions(options);
+    db = await mf.getD1Database("DB");
   }
   t.after(() => mf.dispose());
-  const db = await mf.getD1Database("DB");
+  let db = await mf.getD1Database("DB");
   for (const file of (await readdir("worker/migrations"))
     .filter((f) => f.endsWith(".sql"))
     .sort()) {
+    if (file.startsWith("0003")) await beforeUpgrade?.(db);
     await db.batch(
       split(await readFile("worker/migrations/" + file, "utf8")).map((s) =>
         db.prepare(s),
@@ -143,8 +132,6 @@ export async function fixture(t: TestContext) {
     const route = routePatterns.find(
       (r) => r.method === method && r.pattern.test(path.split("?")[0]),
     );
-    if (route && route.status === response.status)
-      observedRoutes.add(route.route);
     if (response.status >= 400) {
       const { error } = await response.clone().json();
       const row = errors.find((r) => r.body.error.code === error.code);
@@ -153,7 +140,6 @@ export async function fixture(t: TestContext) {
         Object.keys(error).sort(),
         Object.keys(row.body.error).sort(),
       );
-      observedErrors.add(error.code);
     }
     if (path.startsWith("/v1/")) {
       const header = response.headers.get(WORLD_MODE_HEADER);
@@ -191,42 +177,56 @@ export async function fixture(t: TestContext) {
         .prepare("INSERT INTO gardens(id,github_id) VALUES(?,?)")
         .bind(id, github),
       db
-        .prepare("INSERT INTO credentials VALUES(?,?,'cli',?)")
+        .prepare("INSERT INTO credentials VALUES(?,?,'session',?)")
         .bind(hash(id), id, clock.ms / 1000 + 30 * 86400),
     ]);
-    return { Authorization: "Bearer " + id };
+    return { Cookie: "session=" + id, Origin: origin };
   };
-  async function login(pair?: string, deny = false) {
-    const start = await request(
-      "/auth/github/start" + (pair ? "?pair=" + pair : ""),
-    );
+  async function startLogin(deny = false) {
+    const start = await request("/auth/github/start", "POST", undefined, {
+      Origin: origin,
+    });
     assert.equal(start.status, 302);
     const auth = new URL(start.headers.get("location")!);
-    assert.equal(auth.searchParams.get("scope"), "");
+
     assert.equal(auth.searchParams.get("code_challenge_method"), "S256");
-    stub.challenge = auth.searchParams.get("code_challenge")!;
+    const challenge = auth.searchParams.get("code_challenge")!;
     const callback =
       "/auth/github/callback?state=" +
       auth.searchParams.get("state") +
       "&" +
       (deny ? "error=denied" : "code=ok");
     const cookies = { Cookie: start.headers.get("set-cookie")!.split(";")[0] };
-    return {
-      response: await request(callback, "GET", undefined, cookies),
-      callback,
-      cookies,
+    return async () => {
+      stub.challenge = challenge;
+      return {
+        response: await request(callback, "GET", undefined, cookies),
+        callback,
+        cookies,
+      };
     };
   }
+  async function login(deny = false) {
+    return (await startLogin(deny))();
+  }
   return {
-    db,
+    runtimeLogs,
+    get db() {
+      return db;
+    },
     clock,
     stub,
     rollback,
+    async refresh() {
+      await db.prepare("UPDATE installations SET due_at=0").run();
+      await (await mf.getWorker()).scheduled({ cron: "*/5 * * * *" });
+    },
     request,
     operator,
     mode,
     seedOwner,
     login,
+    startLogin,
   };
 }
 export async function error(

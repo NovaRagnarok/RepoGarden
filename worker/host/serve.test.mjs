@@ -1,6 +1,7 @@
 import test from "node:test";
+import {Response as WorkerResponse} from "miniflare";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, createHmac, generateKeyPairSync } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,7 +21,13 @@ test("host serves the migrated Worker, its assets and its midnight handler", asy
     WORLD_STATE_DIR: dir,
     GITHUB_CLIENT_ID: "fixture",
     GITHUB_CLIENT_SECRET: "fixture",
-    PROOF_SECRET: "fixture",
+    GITHUB_APP_ID: "123",
+    GITHUB_APP_SLUG: "fixture",
+    GITHUB_APP_PRIVATE_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 })
+      .privateKey.export({ format: "pem", type: "pkcs8" })
+      .toString(),
+    GITHUB_WEBHOOK_SECRET: "fixture",
+    CREATURE_SEED_SECRET: "fixture",
     OPERATOR_TOKEN: "fixture-operator",
   };
   execFileSync(
@@ -39,18 +46,34 @@ test("host serves the migrated Worker, its assets and its midnight handler", asy
     ],
     { env },
   );
-  const host = await serve(env);
+  const waiting = Promise.withResolvers(),
+    release = Promise.withResolvers();
+  const host = await serve(env, async () => {
+    waiting.resolve();
+    await release.promise;
+    return WorkerResponse.json({
+      total_count: 0,
+      repositories: [],
+      token: "fixture",
+    });
+  });
   try {
-    const path = (await readdir(dir, { recursive: true })).find((p) => p.endsWith(".sqlite"));
-    const db = new DatabaseSync(join(dir, path), { readOnly: true });
+    const path = (await readdir(dir, { recursive: true })).find((p) =>
+      p.endsWith(".sqlite"),
+    );
+    const db = new DatabaseSync(join(dir, path), {});
     t.after(() => db.close());
-    const day = () => db.prepare("SELECT manifest_day FROM settings").get().manifest_day;
+    const day = () =>
+      db.prepare("SELECT manifest_day FROM settings").get().manifest_day;
     assert.equal(day(), null);
     await host.scheduled();
     assert.equal(day(), new Date().toISOString().slice(0, 10));
 
-    const call = (path, options) => fetch("http://127.0.0.1:" + host.port + path, options);
-    const asset = "/assets/" + (await readdir(".world/web/assets")).find((p) => p.endsWith(".css"));
+    const call = (path, options) =>
+      fetch("http://127.0.0.1:" + host.port + path, options);
+    const asset =
+      "/assets/" +
+      (await readdir(".world/web/assets")).find((p) => p.endsWith(".css"));
     const closed = await call("/v1/meadow");
     assert.equal(closed.status, 503);
     assert.equal(closed.headers.get("World-Mode"), "closed");
@@ -68,9 +91,26 @@ test("host serves the migrated Worker, its assets and its midnight handler", asy
     const css = await call(asset);
     assert.equal(css.status, 200);
     assert.match(css.headers.get("content-type"), /text\/css/);
+    const payload = '{  "zen" : "hello" }';
+    const signature =
+      "sha256=" + createHmac("sha256", "fixture").update(payload).digest("hex");
+    const headers = {
+      "x-github-delivery": "fixture",
+      "x-github-event": "ping",
+      "x-hub-signature-256": signature,
+    };
+    const send = (body, headers) =>
+      call("/webhooks/github", { method: "POST", headers, body });
+    assert.equal((await send(payload, headers)).status, 204);
+    assert.equal((await send(payload + " ", headers)).status, 403);
+    assert.equal((await send(payload, {})).status, 403);
     const auth = await call("/auth/github/start", {
+      method: "POST",
       redirect: "manual",
-      headers: { "CF-Connecting-IP": "192.0.2.3" },
+      headers: {
+        Origin: "https://repogarden.clevercat.app",
+        "CF-Connecting-IP": "192.0.2.3",
+      },
     });
     assert.equal(auth.status, 302);
     assert.equal(
@@ -79,9 +119,22 @@ test("host serves the migrated Worker, its assets and its midnight handler", asy
     );
     assert.match(auth.headers.get("set-cookie"), /Secure/);
     assert.equal(
-      db.prepare("SELECT subject_digest FROM limits WHERE action='auth'").get().subject_digest,
+      db.prepare("SELECT subject_digest FROM limits WHERE action='auth'").get()
+        .subject_digest,
       createHash("sha256").update("192.0.2.3").digest("base64url"),
     );
+    db.exec(
+      "INSERT INTO gardens(id,github_id) VALUES('fixture',17); INSERT INTO installations(garden_id,installation_id) VALUES('fixture',117); UPDATE settings SET manifest_day=NULL",
+    );
+    const poll = host.scheduled("*/5 * * * *");
+    try {
+      await waiting.promise;
+      await host.scheduled();
+      assert.equal(day(), new Date().toISOString().slice(0, 10));
+    } finally {
+      release.resolve();
+      await poll;
+    }
   } finally {
     await host.close();
   }

@@ -1,16 +1,15 @@
+import {githubSeed} from "../../../src/world/seed";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
 import ts from "typescript";
 import {
-  deriveWorldSeed, gardenName, worldName, worldPortrait, encodeSnapshot, decodeSnapshot,
-  nextRevision, routes, statusByCode, WORLD_MODE_HEADER, isWorldMode, encodeLinkProof, decodeLinkProof,
+  gardenName, worldName, worldPortrait,
+  routes, statusByCode, WORLD_MODE_HEADER, isWorldMode,
   buildBuckets, pairResidents, encounter, utcDay
 } from "../../../src/world";
 import identities from "../fixtures/identity.json" with { type: "json" };
 import portraits from "../fixtures/portraits.json" with { type: "json" };
-import snapshots from "../fixtures/snapshots.json" with { type: "json" };
-import revisions from "../fixtures/revisions.json" with { type: "json" };
 import wire from "../fixtures/http.json" with { type: "json" };
 import errors from "../fixtures/errors.json" with { type: "json" };
 import membership from "../fixtures/membership.json" with { type: "json" };
@@ -19,10 +18,8 @@ import manifest from "../fixtures/manifest.json" with { type: "json" };
 import waves from "../fixtures/waves.json" with { type: "json" };
 import scenes from "../fixtures/scenes.json" with { type: "json" };
 
-test("world-identity-v1 matches HMAC across worktrees, secrets and originless keys", async () => {
-  for (const v of identities) assert.equal(await deriveWorldSeed(Buffer.from(v.secretHex, "hex"), v.projectKey), v.seed);
-  assert.equal(identities[0].seed, identities[1].seed);
-  assert.notEqual(identities[0].seed, identities[2].seed);
+test("garden and numeric repository identify the creature", async () => {
+  for(const v of identities) assert.equal(await githubSeed(v.secret,v.garden,v.repo),v.seed);
 });
 test("world-privacy-egress freezes both frames, RGB and names across private inputs", () => {
   for (const v of portraits) {
@@ -55,22 +52,6 @@ test("portable dependency boundary allows only named pure sprite and name helper
     }
   }
 });
-test("canonical snapshot bytes and rejection codes", () => {
-  for (const { value, utf8 } of snapshots.valid) {
-    assert.equal(Buffer.from(encodeSnapshot({ ...value, creatures: [...value.creatures].reverse() })).toString(), utf8);
-    assert.deepEqual(decodeSnapshot(Buffer.from(utf8)), value);
-  }
-  for (const v of snapshots.invalid) {
-    const body = v.hex ? Buffer.from(v.hex, "hex") : Buffer.from(v.utf8 ?? " ".repeat(v.repeatSpace!));
-    assert.throws(() => decodeSnapshot(body, v.encoding), { code: v.code }, v.name);
-  }
-});
-test("revision preconditions precede no-op writes", () => {
-  for (const v of revisions) {
-    if (v.code) assert.throws(() => nextRevision(v.header, v.current, v.changed), { code: v.code });
-    else assert.equal(nextRevision(v.header, v.current, v.changed), v.next);
-  }
-});
 test("every v1 response carries the current World-Mode, including errors", () => {
   assert.equal(WORLD_MODE_HEADER, "World-Mode");
   for (const value of ["open", "read_only", "closed"]) assert.ok(isWorldMode(value));
@@ -93,20 +74,13 @@ test("every v1 response carries the current World-Mode, including errors", () =>
   }
 });
 
-test("HTTP route, proof, manifest, wave and common error fixtures", () => {
+test("HTTP route, manifest, wave and common error fixtures", () => {
   assert.deepEqual(wire.map(v => v.route).sort(), Object.keys(routes).sort());
   for (const v of wire) {
     const route = routes[v.route as keyof typeof routes];
     assert.ok(route.request(v.request), v.route);
     assert.ok(route.response(v.assetHex ? Buffer.from(v.assetHex, "hex") : v.response), v.route);
-    if (v.requestUtf8) assert.deepEqual(decodeSnapshot(Buffer.from(v.requestUtf8)), v.request);
-    const proof = v.requestHeaders?.["World-Link-Proof"];
-    if (proof) {
-      assert.deepEqual(decodeLinkProof(proof), ["fixture-proof"]);
-      assert.equal(encodeLinkProof(["fixture-proof"]), proof);
-    }
   }
-  assert.throws(() => decodeLinkProof("e30"), { code: "invalid_request" });
   assert.deepEqual(Object.fromEntries(errors.map(v => [v.body.error.code, v.status])), statusByCode);
   for (const m of Object.values(manifest)) assert.ok(routes["GET /v1/meadow"].response(m));
   assert.ok(routes["POST /v1/waves"].request(waves.request));

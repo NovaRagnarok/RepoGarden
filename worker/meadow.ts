@@ -88,7 +88,7 @@ export async function rollover(c: Context) {
       ),
       c.sql("DELETE FROM limits WHERE window_start<?", now() - 86400),
     );
-    for (const table of ["credentials", "pairings", "oauth_states"])
+    for (const table of ["credentials", "install_intents", "authorization_changes"])
       batch.push(c.sql("DELETE FROM " + table + " WHERE expires_at<=?", now()));
     try {
       await c.env.DB.batch(batch);

@@ -82,9 +82,5 @@ jobs:
         run: npm install -g ./outsideheaven-repogarden-*.tgz
       - name: verify bin works
         run: repogarden --help
-      - uses: actions/download-artifact@v4
-        with:
-          name: tested-world
-          path: .world/
-      - name: verify installed tarball against the tested Worker
+      - name: Verify the terminal package inventory
         run: WORLD_TEST_TARBALL="$(realpath outsideheaven-repogarden-*.tgz)" pnpm world:test:pack

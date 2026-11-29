@@ -9,10 +9,7 @@ inventory, not a recovery queue.
 
 ## Optional shared garden · owner-selected milestone
 
-The invite beta lets two owners publish projects, meet in a daily meadow and exchange waves. Ordinary CLI sessions stay offline.
-**Integration verified locally.** The packed CLI published and withdrew through the Workbench against the migrated Worker. Two browser profiles exchanged waves and saw their next encounter acknowledge the exchange. Closed-mode rollback preserved withdrawal and revocation.
-The remaining release steps are owner provisioning, the hosted removal drill, admission and npm beta publication. See the [operations runbook](worker/RUNBOOK.md#owner-release-checklist).
-M4 retains its own subtraction register and owner decision.
+Invited owners sign in on the website and choose personal repositories on GitHub. Visitors see up to ten creatures immediately and the next midnight meadow includes them. Private repositories use generated names. The release owner verifies the existing garden URL, proxy signature handling and removal across restart before widening admission. See the [operations runbook](worker/RUNBOOK.md).
 
 ## Responsibility, beneficiary, and goal
 

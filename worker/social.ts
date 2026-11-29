@@ -58,7 +58,7 @@ export async function social(c: Context, o: Owner, day: string) {
     if (state.manifest_day !== day) fail("day_changed");
     if (!state.allowed) fail("not_found");
     if (!result[4].results[0])
-      throw new Failure("rate_limited", undefined, start + 86400 - now());
+      throw new Failure("rate_limited", start + 86400 - now());
     return json(
       { waveId: result[4].results[0].count, day },
       result[1].results.length ? 201 : 200,

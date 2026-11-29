@@ -1,221 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  fixture,
-  first,
-  second,
-  hash,
-  error,
-  origin,
-  observedRoutes,
-  observedErrors,
-} from "./harness";
+import {fixture,first,second,origin,error} from "./harness";
 import manifest from "../../tests/world/fixtures/manifest.json" with { type: "json" };
-import revisions from "../../tests/world/fixtures/revisions.json" with { type: "json" };
 import waves from "../../tests/world/fixtures/waves.json" with { type: "json" };
-import { encodeLinkProof, WORLD_MODE_HEADER } from "../../src/world/http";
-
-test("world-auth", async (t) => {
-  const f = await fixture(t);
-  await f.mode("open");
-  const { response } = await f.login();
-  await error(response, "forbidden");
-  await f.request("/v1/admin/invites/17", "PUT", undefined, f.operator);
-  await error((await f.login(undefined, true)).response, "forbidden");
-  f.stub.scope = "repo";
-  await error((await f.login()).response, "forbidden");
-  f.stub.scope = "";
-  const verifier = "a".repeat(43),
-    make = async () =>
-      (
-        await f.request("/v1/pairings", "POST", { challenge: hash(verifier) })
-      ).json();
-  const pair = await make(),
-    login = await f.login(pair.id);
-  assert.equal(login.response.status, 303);
-  assert.equal(login.response.headers.get("location"), "/pair/" + pair.id);
-  await error(
-    await f.request(login.callback, "GET", undefined, login.cookies),
-    "expired_or_used",
-  );
-  const cookie = login.response.headers.get("set-cookie")!;
-  assert.match(cookie, /Secure; HttpOnly; SameSite=Lax/);
-  const browser = { Cookie: cookie.split(";")[0], Origin: origin };
-  const redeem = (id: string, v = verifier) =>
-    f.request("/v1/pairings/" + id + "/redeem", "POST", { verifier: v });
-  await error(await redeem(pair.id), "pairing_pending");
-  await error(await redeem(pair.id, "b".repeat(43)), "forbidden");
-  const approve = (headers: Record<string, string>) =>
-    f.request("/v1/pairings/" + pair.id + "/approve", "POST", {}, headers);
-  await error(
-    await approve({ ...browser, Origin: "https://else.invalid" }),
-    "forbidden",
-  );
-  assert.equal((await approve(browser)).status, 200);
-  await error(await approve(browser), "already_approved");
-  const responses = await Promise.all([redeem(pair.id), redeem(pair.id)]);
-  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 410]);
-  const grant = await responses.find((r) => r.status === 200)!.json(),
-    cli = { Authorization: "Bearer " + grant.credential };
-  assert.equal(
-    (await (await f.request("/v1/me", "GET", undefined, cli)).json()).gardenId,
-    grant.gardenId,
-  );
-  assert.equal(
-    (await f.request("/v1/me/credential", "DELETE", undefined, cli)).status,
-    204,
-  );
-  await error(
-    await f.request("/v1/me", "GET", undefined, cli),
-    "unauthenticated",
-  );
-  const expired = await make();
-  f.clock.ms += 300000;
-  await error(await redeem(expired.id), "expired_or_used");
-  f.stub.login = "renamed";
-  await f.mode("closed");
-  const renamed = await f.login();
-  assert.equal(renamed.response.status, 303);
-  assert.equal(
-    (
-      await (
-        await f.request("/v1/me", "GET", undefined, {
-          Cookie: renamed.response.headers.get("set-cookie")!.split(";")[0],
-        })
-      ).json()
-    ).gardenId,
-    grant.gardenId,
-  );
-});
-const seed = waves.request.fromSeed,
-  other = waves.request.toSeed;
-const snapshot = (creatures: unknown[]) => ({ schemaVersion: 1, creatures });
-test("world-public-link", async (t) => {
-  const f = await fixture(t);
-  await f.mode("open");
-  const owner = await f.seedOwner(first, 17);
-  const check = async () =>
-    (
-      await f.request("/v1/me/link-check", "POST", { publicRepoId: 17 }, owner)
-    ).json();
-  const put = (proof: string) =>
-    f.request(
-      "/v1/me/snapshot",
-      "PUT",
-      snapshot([{ seed, mood: "active", publicRepoId: 17 }]),
-      {
-        ...owner,
-        "If-Match": '"0"',
-        "World-Link-Proof": encodeLinkProof([proof]),
-      },
-    );
-  const proof = await check();
-  const [payload, signature] = proof.proof.split(".");
-  for (const invalid of [
-    signature.slice(1),
-    "g" + signature.slice(1),
-    (signature[0] === "0" ? "1" : "0") + signature.slice(1),
-  ]) {
-    await error(await put(payload + "." + invalid), "link_unverified");
-  }
-  f.stub.full_name = "example/renamed";
-  await error(await put(proof.proof), "link_unverified");
-  assert.equal((await put((await check()).proof)).status, 200);
-  const path = "/v1/gardens/" + first + "/links/" + seed;
-  assert.equal(
-    (await f.request(path)).headers.get("location"),
-    "https://github.com/example/renamed",
-  );
-  f.stub.private = true;
-  await error(await f.request(path), "not_found");
-  f.stub.private = false;
-  f.stub.owner.id++;
-  await error(await f.request(path), "not_found");
-  f.stub.owner.id--;
-  f.stub.owner.type = "Organization";
-  await error(await f.request(path), "not_found");
-  f.stub.owner.type = "User";
-  f.stub.outage = true;
-  await error(await f.request(path), "upstream_unavailable");
-  const unlinked = await f.request(
-    "/v1/me/snapshot",
-    "PUT",
-    snapshot([{ seed, mood: "active" }]),
-    { ...owner, "If-Match": '"1"' },
-  );
-  assert.equal(unlinked.status, 200);
-  await error(await f.request(path), "not_found");
-});
-test("world-worker-policy and conditional revisions", async (t) => {
-  const f = await fixture(t);
-  await f.mode("open");
-  const owner = await f.seedOwner(first, 17),
-    b = await f.seedOwner(second, 18);
-  const put = (body: unknown, tag: string | null, extra = {}) =>
-    f.request("/v1/me/snapshot", "PUT", body, {
-      ...owner,
-      ...(tag ? { "If-Match": tag } : {}),
-      ...extra,
-    });
-  await f.db
-    .prepare("UPDATE gardens SET revision=3 WHERE id=?")
-    .bind(first)
-    .run();
-  const body = snapshot([{ seed, mood: "active" }]);
-  for (const row of revisions) {
-    const res = await put(row.changed ? body : snapshot([]), row.header);
-    if (row.code) {
-      if (row.code === "revision_conflict")
-        assert.deepEqual(await res.json(), {
-          error: { code: row.code, currentRevision: 3 },
-        });
-      else await error(res, row.code);
-    } else assert.equal((await res.json()).revision, row.next);
-  }
-  await error(await put("x".repeat(16385), '"4"'), "too_large");
-  await error(
-    await put(body, '"4"', { "Content-Encoding": "gzip" }),
-    "unsupported_media",
-  );
-  await error(await put(JSON.stringify(body) + " ", '"4"'), "invalid_snapshot");
-  await error(
-    await put(snapshot(Array(11).fill({ seed, mood: "unknown" })), '"4"'),
-    "invalid_snapshot",
-  );
-  await error(
-    await f.request("/v1/me/snapshot", "PUT", body, {
-      ...b,
-      "If-Match": '"0"',
-    }),
-    "seed_unavailable",
-  );
-  f.clock.ms += 86400000;
-  const read = async () => (await f.request("/v1/meadow")).json();
-  assert.equal((await read()).residents[0].seed, seed);
-  const results = await Promise.all([
-    put(snapshot([]), '"4"'),
-    put(snapshot([]), '"4"'),
-  ]);
-  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
-  assert.equal((await put(body, '"5"')).status, 200);
-  assert.deepEqual((await read()).residents, []);
-  const fresh = await (
-    await f.request("/v1/me/snapshot", "GET", undefined, owner)
-  ).json();
-  assert.deepEqual(fresh, { revision: 6, snapshot: body });
-  for (let revision = 6; revision < 15; revision++)
-    assert.equal(
-      (
-        await put(
-          snapshot([{ seed, mood: revision % 2 ? "active" : "resting" }]),
-          '"' + revision + '"',
-        )
-      ).status,
-      200,
-    );
-  await error(await put(body, '"15"'), "rate_limited");
-  assert.equal((await put(snapshot([]), '"15"')).status, 200);
-});
+const seed=waves.request.fromSeed,other=waves.request.toSeed;
 test("world-operations and wave inbox", async (t) => {
   const f = await fixture(t);
   await error(await f.request("/"), "closed");
@@ -226,28 +14,13 @@ test("world-operations and wave inbox", async (t) => {
   for (const path of [
     "/",
     "/owner",
-    "/pair/pair1",
     "/g/" + first,
     "/assets/fixture.js",
   ])
     assert.equal((await f.request(path)).status, 200);
   const a = await f.seedOwner(first, 17),
     b = await f.seedOwner(second, 18);
-  for (const [owner, s] of [
-    [a, seed],
-    [b, other],
-  ] as const)
-    assert.equal(
-      (
-        await f.request(
-          "/v1/me/snapshot",
-          "PUT",
-          snapshot([{ seed: s, mood: "active" }]),
-          { ...owner, "If-Match": '"0"' },
-        )
-      ).status,
-      200,
-    );
+  for(const [id,s] of [[first,seed],[second,other]]) await f.db.prepare("INSERT INTO creatures VALUES(?,?,'active',NULL)").bind(s,id).run();
   const wave = () => f.request("/v1/waves", "POST", waves.request, a);
   for (const expected of [waves.created, waves.duplicate]) {
     const r = await wave();
@@ -297,10 +70,6 @@ test("world-operations and wave inbox", async (t) => {
     [seed, other],
   ]);
   await f.mode("read_only");
-  await error(
-    await f.request("/v1/pairings", "POST", { challenge: hash("x") }),
-    "read_only",
-  );
   const hide = "/v1/admin/gardens/" + first + "/visibility";
   await f.request(hide, "PUT", { hidden: true }, f.operator);
   await error(await f.request("/v1/gardens/" + first), "not_found");
@@ -313,19 +82,7 @@ test("world-operations and wave inbox", async (t) => {
   await error(await f.request("/v1/gardens/" + first), "closed");
   await error(await f.request("/g/" + first), "closed");
   assert.equal((await f.request("/owner")).status, 200);
-  assert.equal(
-    (await f.request("/v1/me/garden", "DELETE", undefined, a)).status,
-    428,
-  );
-  assert.equal(
-    (
-      await f.request("/v1/me/garden", "DELETE", undefined, {
-        ...a,
-        "If-Match": '"1"',
-      })
-    ).status,
-    204,
-  );
+  assert.equal((await f.request("/v1/me/garden","DELETE",undefined,a)).status,204);
   await f.rollback();
   await error(await f.request("/v1/meadow"), "closed");
   await f.mode("open");
@@ -336,38 +93,7 @@ test("world-operations and wave inbox", async (t) => {
   );
 });
 
-test("mode changes during a publish roll back revision, roster and quota", async (t) => {
-  const f = await fixture(t);
-  await f.mode("open");
-  const owner = await f.seedOwner(first, 17);
-  const link = await (
-    await f.request("/v1/me/link-check", "POST", { publicRepoId: 17 }, owner)
-  ).json();
-  f.stub.beforeRepo = () => f.mode("read_only");
-  const res = await f.request(
-    "/v1/me/snapshot",
-    "PUT",
-    snapshot([{ seed, mood: "active", publicRepoId: 17 }]),
-    {
-      ...owner,
-      "If-Match": '"0"',
-      "World-Link-Proof": encodeLinkProof([link.proof]),
-    },
-  );
-  await error(res, "read_only");
-  assert.equal(res.headers.get(WORLD_MODE_HEADER), "read_only");
-  assert.deepEqual(
-    await (await f.request("/v1/me/snapshot", "GET", undefined, owner)).json(),
-    { revision: 0, snapshot: snapshot([]) },
-  );
-  assert.equal(
-    await f.db
-      .prepare("SELECT COUNT(*) n FROM limits WHERE action='publish'")
-      .first("n"),
-    0,
-  );
-});
-test("world-operations errors and admin routes complete the HTTP fixture", async (t) => {
+test("operator authentication and invite write failures", async (t) => {
   const f = await fixture(t);
   for (const candidate of ["", "Bearer x", "Bearer operat0r"]) {
     const headers = candidate ? { Authorization: candidate } : {};
@@ -395,19 +121,6 @@ test("world-operations errors and admin routes complete the HTTP fixture", async
   await error(
     await f.request("/v1/admin/invites/17", "PUT", undefined, f.operator),
     "internal_error",
-  );
-  const { default: http } = await import(
-    "../../tests/world/fixtures/http.json",
-    { with: { type: "json" } }
-  );
-  const { default: errors } = await import(
-    "../../tests/world/fixtures/errors.json",
-    { with: { type: "json" } }
-  );
-  assert.deepEqual([...observedRoutes].sort(), http.map((r) => r.route).sort());
-  assert.deepEqual(
-    [...observedErrors].sort(),
-    errors.map((r) => r.body.error.code).sort(),
   );
 });
 
@@ -497,24 +210,14 @@ test("waves enforce daily limits and preserve paginated receipts", async (t) => 
   assert.ok(last.items[0].waveId < page.nextBefore);
 });
 
-test("world-auth, pairing and report limits have bounded windows", async (t) => {
+test("world-auth and report limits have bounded windows", async (t) => {
   const f = await fixture(t);
   await f.mode("open");
-  for (let i = 0; i < 15; i++)
-    assert.equal(
-      (await f.request("/v1/pairings", "POST", { challenge: hash("test") }))
-        .status,
-      201,
-    );
-  await error(
-    await f.request("/v1/pairings", "POST", { challenge: hash("test") }),
-    "rate_limited",
-  );
   for (let i = 0; i < 20; i++)
-    assert.equal((await f.request("/auth/github/start")).status, 302);
-  await error(await f.request("/auth/github/start"), "rate_limited");
+    assert.equal((await f.request("/auth/github/start","POST",undefined,{Origin:origin})).status, 302);
+  await error(await f.request("/auth/github/start","POST",undefined,{Origin:origin}), "rate_limited");
   f.clock.ms += 300_000;
-  assert.equal((await f.request("/auth/github/start")).status, 302);
+  assert.equal((await f.request("/auth/github/start","POST",undefined,{Origin:origin})).status, 302);
   const a = await f.seedOwner(first, 17);
   await f.seedOwner(second, 18);
   const report = () =>
@@ -562,24 +265,8 @@ test("daily freeze serves the 49-resident membership vector", async (t) => {
     return response.json();
   };
   for (const base of [0, 1]) {
-    for (const id of owners) {
-      const keep =
-        base === 0
-          ? residents
-              .filter(
-                (r) =>
-                  r.gardenId === id && bucketZero.has(parseInt(r.seed, 16)),
-              )
-              .map(({ seed, mood }) => ({ seed, mood }))
-          : [];
-      const response = await f.request(
-        "/v1/me/snapshot",
-        "PUT",
-        snapshot(keep),
-        { Authorization: "Bearer " + id, "If-Match": '"' + base + '"' },
-      );
-      assert.equal(response.status, 200);
-    }
+    await f.db.prepare("DELETE FROM creatures WHERE seed NOT IN (SELECT value FROM json_each(?))")
+      .bind(JSON.stringify(base===0?residents.filter(r=>bucketZero.has(parseInt(r.seed,16))).map(r=>r.seed):[])).run();
     assert.deepEqual((await bucket(1)).residents, []);
     assert.equal((await bucket(1)).bucketCount, 2);
     assert.equal(

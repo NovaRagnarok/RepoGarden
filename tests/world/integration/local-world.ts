@@ -1,5 +1,5 @@
-// A real Worker and asset router. Only provider traffic, time and the byte
-// recorder are test doubles; none of these bindings exist in the release.
+import {bindings,fakeGitHub} from "../github-fixture";
+// The Worker and browser assets run together with a fake provider and clock.
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
@@ -14,7 +14,7 @@ const candidate = async (): Promise<Release> => ({
 });
 export async function localWorld() {
   const storage = await mkdtemp(join(tmpdir(), "repogarden-invite-"));
-  const writes: string[] = [];
+  const provider=fakeGitHub();
   const approvals = new Map<string, { account: number; challenge: string }>();
   const operator = randomUUID();
   let time = Date.now();
@@ -28,9 +28,6 @@ export async function localWorld() {
           import service from "./release.mjs";
           export default { async fetch(req, env) {
             Date.now = () => env.TEST_TIME;
-            if (req.method === "PUT" && new URL(req.url).pathname === "/v1/me/snapshot") {
-              await env.RECORDER.fetch("https://recorder.invalid", { method: "POST", body: await req.clone().arrayBuffer() });
-            }
             return service.fetch(req, env);
           } };` },
         { type: "ESModule", path: "release.mjs", contents: release.script }
@@ -38,12 +35,8 @@ export async function localWorld() {
       assets: { directory: release.assets, binding: "ASSETS", workerName: "garden",
         routerConfig: { has_user_worker: true, invoke_user_worker_ahead_of_assets: true } },
       d1Databases: ["DB"], d1Persist: storage,
-      bindings: { OPERATOR_TOKEN: operator, PROOF_SECRET: "local-fixture", GITHUB_CLIENT_ID: "local",
+      bindings: { OPERATOR_TOKEN: operator, ...bindings, GITHUB_CLIENT_ID: "local",
         GITHUB_CLIENT_SECRET: "local", TEST_TIME: time },
-      serviceBindings: { RECORDER: async req => {
-        writes.push(await req.text());
-        return new WorkerResponse(null, { status: 204 });
-      } },
       outboundService: async req => {
         if (req.url === "https://github.com/login/oauth/access_token") {
           const { code, code_verifier } = await req.json() as { code: string; code_verifier: string };
@@ -53,15 +46,7 @@ export async function localWorld() {
           approvals.delete(code);
           return WorkerResponse.json({ scope: "", access_token: String(approval.account) });
         }
-        if (req.url === "https://api.github.com/user") {
-          return WorkerResponse.json({ id: Number(req.headers.get("Authorization")?.slice(7)) });
-        }
-        if (req.url === "https://api.github.com/repositories/17") {
-          assert.equal(req.headers.get("Authorization"), null);
-          return WorkerResponse.json({ id: 17, owner: { type: "User", id: 17 },
-            private: false, visibility: "public", full_name: "fixture/sprout", html_url: "https://github.com/fixture/sprout" });
-        }
-        throw new Error("Unexpected request to provider");
+        return provider.api(req as unknown as Request);
       }
     };
   }
@@ -87,25 +72,29 @@ export async function localWorld() {
       assert.ok(res.ok, await res.text());
     }
     const mode = (mode: "open" | "read_only" | "closed") => admin("mode", { mode });
-    async function login(account: number, pairing?: string) {
+    function authorize(url:URL,account:number) {
+      const code=randomUUID();
+      approvals.set(code,{account,challenge:url.searchParams.get("code_challenge")!});
+      return "/auth/github/callback?"+new URLSearchParams({code,state:url.searchParams.get("state")!});
+    }
+    async function login(account: number) {
       await admin("invites/" + account);
-      const start = await request("/auth/github/start" + (pairing ? "?pair=" + encodeURIComponent(pairing) : ""));
+      const start = await request("/auth/github/start",{method:"POST",headers:{Origin:origin}});
       assert.equal(start.status, 302);
       const url = new URL(start.headers.get("Location")!);
       assert.equal(url.origin, "https://github.com");
-      const code = randomUUID();
-      approvals.set(code, { account, challenge: url.searchParams.get("code_challenge")! });
-      const callback = await request("/auth/github/callback?" + new URLSearchParams({ code, state: url.searchParams.get("state")! }),
+      const callback = await request(authorize(url,account),
         { headers: { Cookie: start.headers.get("Set-Cookie")!.split(";")[0] } });
       assert.equal(callback.status, 303);
-      assert.equal(callback.headers.get("Location"), pairing ? "/pair/" + pairing : "/owner");
+      assert.equal(callback.headers.get("Location"), "/owner");
       const cookie = callback.headers.get("Set-Cookie")!.split(";")[0];
       const headers = { Cookie: cookie, Origin: origin, "Content-Type": "application/json" };
       const me = await request("/v1/me", { headers });
       assert.equal(me.status, 200);
-      return { headers, cookie, id: (await me.json()).gardenId as string };
+      const owner=await me.json();
+      return { headers,cookie,id:owner.gardenId as string,seed:owner.inventory[0].seed as string };
     }
-    return { origin, request, mode, login, db, close, writes, get time() { return time; },
+    return { origin, request, mode, login, db, close, provider, authorize, admin, get time() { return time; },
       async tomorrow() { time += 86_400_000; await mf.setOptions(options()); },
       async rollback(previous: Release) { release = previous; await mf.setOptions(options()); }
     };

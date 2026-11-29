@@ -1,13 +1,12 @@
-import { expect, test, home, away, gardenName, worldName, wire, pathOf } from "./browser";
-import errors from "../../tests/world/fixtures/errors.json" with { type: "json" };
+import { expect, test, home, away, gardenName, worldName, pathOf } from "./browser";
 import waves from "../../tests/world/fixtures/waves.json" with { type: "json" };
 import { WORLD_MODE_HEADER } from "../../src/world/http";
 
 const target = "/v1/gardens/" + away.gardenId;
 const publicGarden = {
-  gardenId: away.gardenId, creatures: [{ seed: away.seed, mood: "resting", linked: true }]
+  gardenId: away.gardenId, creatures: [{ seed: away.seed, mood: "resting", name:"sprout" }]
 };
-const snapshot = { revision: 3, snapshot: { schemaVersion: 1, creatures: [{ seed: home.seed, mood: "unknown" }] } };
+const inventory={retrying:false,connected:true,settingsUrl:"https://github.com/settings/installations/17",inventory:[{seed:home.seed,state:"public"}]};
 
 test("world-browser-egress · anonymous navigation, motion, return, withdrawal and empty meadow", async ({ page, world }) => {
   await page.clock.install();
@@ -36,7 +35,7 @@ test("world-browser-egress · anonymous navigation, motion, return, withdrawal a
   await expect(page.getByRole("img")).toHaveCount(0);
   world.manifest = { ...world.manifest, residents: [], bucketCount: 0 };
   await page.goBack();
-  await expect(page.getByText(/Invited publishers/)).toBeVisible();
+  await expect(page.getByText(/New creatures arrive/)).toBeVisible();
   const api = world.calls.filter(r => pathOf(r).startsWith("/v1/")).map(pathOf);
   expect(api).toEqual(["/v1/meadow",target,target,"/v1/meadow"]);
   expect(world.failures).toEqual([]);
@@ -101,15 +100,14 @@ test("a closed roster lookup clears the open garden before offering visitor sign
   await page.getByRole("button", { name: "Visit with a creature" }).click();
   await expect(page.getByText("The shared garden is closed.")).toBeVisible();
   await expect(page.getByRole("img")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Sign in with GitHub" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Continue with GitHub" })).toHaveCount(0);
 });
 
 test("two-gardens · local arrival, explicit wave, duplicate and day change", async ({ page, world }) => {
   world.owners = true;
   await page.clock.setFixedTime(new Date("2026-11-29T12:30:00Z"));
   world.on("GET " + target, { body: publicGarden });
-  world.on("GET /v1/me", { body: { gardenId: home.gardenId, mode: "open" } });
-  world.on("GET /v1/me/snapshot", { body: snapshot });
+  world.on("GET /v1/me", { body: { ...inventory,gardenId: home.gardenId, mode: "open" } });
   let reply = waves.created as { status: number; body: unknown };
   world.on("POST /v1/waves", r => {
     expect(r.postDataJSON()).toEqual({ ...waves.request, toSeed: away.seed });
@@ -141,8 +139,7 @@ test("two-gardens · local arrival, explicit wave, duplicate and day change", as
 test("two-gardens · inbox receipts, older waves, wave back, report and block", async ({ page, world }) => {
   world.owners = true;
   await page.clock.setFixedTime(new Date("2026-11-30T12:00:00Z"));
-  world.on("GET /v1/me", { body: { gardenId: away.gardenId, mode: "open" } });
-  world.on("GET /v1/me/snapshot", { body: snapshot });
+  world.on("GET /v1/me", { body: { ...inventory,gardenId: away.gardenId, mode: "open" } });
   world.on("GET /v1/me/inbox", { body: { ...waves.inbox, nextBefore: 1 } });
   world.on("GET /v1/me/inbox?before=1", { body: { items: [], nextBefore: null } });
   world.on("POST /v1/waves", r => {
@@ -174,44 +171,18 @@ test("two-gardens · inbox receipts, older waves, wave back, report and block", 
   await expect(page.getByText("No waves yet.")).toBeVisible();
 });
 
-test("world-pairing · sign-in, named garden, explicit approval and contract errors", async ({ page, world }) => {
-  world.owners = true;
-  const pairing = wire.find(r => r.route === "POST /v1/pairings/:id/approve")!;
-  world.on("GET /v1/me", { status: 401, body: { error: { code: "unauthenticated" } } });
-  await page.goto("/pair/pair1");
-  await expect(page.getByRole("link", { name: "Sign in with GitHub" })).toHaveAttribute("href", "/auth/github/start?pair=pair1");
-  world.on("GET /v1/me", { body: { gardenId: home.gardenId, mode: "open" } });
-  await page.reload();
-  await expect(page.getByRole("link", { name: gardenName(home.gardenId) })).toBeVisible();
-  expect(world.calls.filter(r => r.method() !== "GET")).toHaveLength(0);
-  const explanations = new Set<string>();
-  for (const error of errors) {
-    if (["closed","read_only"].includes(error.body.error.code)) continue; // revalidated mode cases below
-    world.on("POST " + pairing.path, { status: error.status, body: error.body });
-    await page.getByRole("button", { name: "Approve" }).click();
-    const status = page.getByRole("status");
-    await expect(status).toHaveText(/.+/);
-    await expect(page.getByRole("button", { name: "Approve" })).toBeEnabled();
-    const copy = await status.innerText();
-    expect(copy).not.toContain(error.body.error.code);
-    explanations.add(copy);
-  }
-  expect(explanations.size).toBe(errors.length - 2);
-  world.on("POST " + pairing.path, r => {
-    expect(r.postDataJSON()).toEqual(pairing.request);
-    return { body: pairing.response };
-  });
-  await page.getByRole("button", { name: "Approve" }).click();
-  await expect(page.getByText(/Paired. Return/)).toBeVisible();
+test("signed-out owner sees the disclosure and GitHub entry",async({page,world})=>{
+  world.owners=true;
+  world.on("GET /v1/me",{status:401,body:{error:{code:"unauthenticated"}}});
+  await page.goto("/owner");
+  await expect(page.getByText(/Private repositories get a creature name/)).toBeVisible();
+  await expect(page.getByRole("button",{name:"Continue with GitHub"})).toBeVisible();
 });
-
 test("world-mode-banners · closed owner can cancel or confirm withdrawal and sign out", async ({ page, world }) => {
   world.owners = true;
   world.mode = "closed";
-  world.on("GET /v1/me", { body: { gardenId: home.gardenId, mode: "closed" } });
-  world.on("GET /v1/me/snapshot", { body: snapshot });
+  world.on("GET /v1/me", { body: { ...inventory,gardenId: home.gardenId, mode: "closed" } });
   world.on("DELETE /v1/me/garden", r => {
-    expect(r.headers()["if-match"]).toBe('"3"');
     world.on("GET /v1/me", { status: 401, body: { error: { code: "unauthenticated" } } });
     return { status: 204 };
   });
@@ -225,33 +196,61 @@ test("world-mode-banners · closed owner can cancel or confirm withdrawal and si
   expect(world.calls.filter(r => r.method() === "DELETE")).toHaveLength(0);
   const confirmed = page.waitForEvent("dialog").then(dialog => dialog.accept());
   await Promise.all([confirmed, withdraw.click()]);
-  await expect(page.getByRole("link", { name: "Sign in with GitHub" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue with GitHub" })).toBeVisible();
   await expect(page.getByText("The shared garden is closed.")).toBeVisible();
 
-  world.on("GET /v1/me", { body: { gardenId: away.gardenId, mode: "closed" } });
-  world.on("DELETE /v1/me/credential", () => {
+  world.on("GET /v1/me", { body: { ...inventory,gardenId: away.gardenId, mode: "closed" } });
+  world.on("DELETE /v1/me/session", () => {
     world.on("GET /v1/me", { status: 401, body: { error: { code: "unauthenticated" } } });
     return { status: 204 };
   });
   await page.reload();
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("link", { name: "Sign in with GitHub" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue with GitHub" })).toBeVisible();
 });
 
-test("world-mode-banners · mode changes on a mutation refresh controls without a retry", async ({ page, world }) => {
-  world.owners = true;
-  world.on("GET /v1/me", () => ({ body: { gardenId: home.gardenId, mode: world.mode } }));
-  for (const mode of ["read_only", "closed"] as const) {
-    world.mode = "open";
-    const error = errors.find(e => e.body.error.code === mode)!;
-    world.on("POST /v1/pairings/pair1/approve", () => {
-      world.mode = mode;
-      return { status: error.status, body: error.body };
-    });
-    await page.goto("/pair/pair1");
-    await page.getByRole("button", { name: "Approve" }).click();
-    await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
-    await expect(page.getByText(mode === "closed" ? "The shared garden is closed." : /Publishing and waves are paused/)).toBeVisible();
+test("owner sees a partial import retry, a waiting creature and an account refusal",async({page,world})=>{
+  world.owners=true;
+  world.on("GET /v1/me",{body:{...inventory,mode:"open",gardenId:home.gardenId,retrying:true,
+    inventory:[{seed:home.seed,state:"waiting"},{seed:away.seed,state:"hidden"}]}});
+  world.on("GET /v1/me/inbox",{body:{items:[],nextBefore:null}});
+  await page.goto("/owner?account=mismatch");
+  await expect(page.getByText("Choose your own GitHub account. Organization repositories come later.")).toBeVisible();
+  await expect(page.getByText(/finish reading your repositories/)).toBeVisible();
+  await expect(page.getByText(/Waiting for a slot/)).toBeVisible();
+  await expect(page.getByRole("button",{name:"Unhide"})).toBeVisible();
+});
+
+test("mode change during unhide removes the unavailable action",async({page,world})=>{
+  world.owners=true;
+  world.on("GET /v1/me",()=>({body:{...inventory,gardenId:home.gardenId,mode:world.mode,inventory:[{seed:home.seed,state:"hidden"}]}}));
+  world.on("GET /v1/me/inbox",{body:{items:[],nextBefore:null}});
+  world.on("PUT /v1/me/creatures/"+home.seed,()=>{
+    world.mode="read_only";
+    return {status:503,body:{error:{code:"read_only"}}};
+  });
+  await page.goto("/owner");
+  await page.getByRole("button",{name:"Unhide"}).click();
+  await expect(page.getByText(/Publishing and waves are paused/)).toBeVisible();
+  await expect(page.getByRole("button",{name:"Unhide"})).toHaveCount(0);
+});
+
+test("owner summary counts public creatures for zero, one, two and eleven selected repositories",async({page,world})=>{
+  world.owners=true;
+  world.on("GET /v1/me/inbox",{body:{items:[],nextBefore:null}});
+  for(const [count,waiting,message] of [
+    [0,0,"No creatures yet. Choose repositories on GitHub."],
+    [1,0,"One creature is in your public garden. It joins the meadow at midnight UTC."],
+    [2,0,"Two creatures are in your public garden. They join the meadow at midnight UTC."],
+    [11,0,"11 creatures are in your public garden. They join the meadow at midnight UTC."],
+    [10,1,"10 creatures are in your public garden. They join the meadow at midnight UTC."],
+  ] as const) {
+    world.on("GET /v1/me",{body:{...inventory,gardenId:home.gardenId,mode:"open",inventory:Array.from({length:count+waiting},(_,i)=>({
+      seed:(i+1).toString(16).padStart(64,"0"),state:i<count?"public":"waiting"
+    }))}});
+    await page.goto("/owner");
+    await expect(page.getByText(message,{exact:true})).toBeVisible();
+    await expect(page.getByRole("link",{name:"Change repositories on GitHub"})).toHaveAttribute("href",inventory.settingsUrl);
+    if(waiting) await expect(page.getByText(/Waiting for a slot/)).toBeVisible();
   }
-  expect(world.calls.filter(r => r.method() === "POST")).toHaveLength(2);
 });

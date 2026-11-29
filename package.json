@@ -51,10 +51,7 @@
     "LICENSE",
     "SECURITY.md",
     "THIRD_PARTY_NOTICES.md",
-    "!dist/world/**",
-    "dist/world/http.js",
-    "dist/world/identity.js",
-    "dist/world/snapshot.js"
+    "!dist/world/**"
   ],
   "scripts": {
     "dev": "tsx src/cli.ts",
