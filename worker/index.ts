@@ -12,9 +12,9 @@ import {
   type Env,
 } from "./context";
 import { ContractError, statusByCode } from "../src/world/snapshot";
-import { check, destination } from "./links";
+import { destination } from "./links";
 import { rollover, meadow } from "./meadow";
-import { publish } from "./publish";
+import { manage, poll, webhook } from "./lifecycle";
 import { social } from "./social";
 
 async function admin(c: Context) {
@@ -74,6 +74,7 @@ async function route(c: Context) {
     method = c.req.method;
   if (path === "/v1/admin/mode") return admin(c);
   const day = await rollover(c);
+  if (method === "POST" && path === "/webhooks/github") return webhook(c);
   if (path.startsWith("/v1/admin/")) return admin(c);
   const session = await auth(c);
   if (session) return session;
@@ -82,25 +83,8 @@ async function route(c: Context) {
     ["/v1/me", "/v1/waves", "/v1/reports"].includes(path)
   ) {
     const owner = await c.owner();
-    if (method === "GET" && path === "/v1/me")
-      return json({ gardenId: owner.id, mode: await c.mode() });
-    if (
-      (path === "/v1/me/snapshot" && ["GET", "PUT"].includes(method)) ||
-      (path === "/v1/me/garden" && method === "DELETE")
-    )
-      return publish(c, owner, day);
-    if (method === "POST" && path === "/v1/me/link-check") {
-      const mode = await c.mode();
-      if (mode !== "open") fail(mode);
-      return json(
-        await check(
-          c,
-          owner,
-          (await c.body("POST /v1/me/link-check", "invalid_target"))
-            .publicRepoId,
-        ),
-      );
-    }
+    const management = await manage(c, owner);
+    if (management) return management;
     return social(c, owner, day);
   }
   if (method !== "GET") fail("not_found");
@@ -110,7 +94,7 @@ async function route(c: Context) {
     if (mode === "closed" && !(await c.viewer())) {
       if (path !== "/owner") fail("closed");
       return new Response(
-        '<!doctype html><html lang="en"><meta charset="utf-8"><title>Your garden</title><main><h1>Your garden</h1><a href="/auth/github/start">Sign in to manage your garden</a></main></html>',
+        '<!doctype html><html lang="en"><meta charset="utf-8"><title>Your garden</title><main><h1>Your garden</h1><form method="post" action="/auth/github/start"><button>Continue with GitHub</button></form></main></html>',
         { headers: { "Content-Type": "text/html; charset=utf-8" } },
       );
     }
@@ -154,21 +138,47 @@ async function route(c: Context) {
         )
       )
         fail("not_found");
-      return redirect(url, 302);
+      return redirect(url.url, 302);
     }
+    const names = new Map(
+      await Promise.all(
+        found.map(
+          async (r) =>
+            [
+              r.seed,
+              r.public_repo_id
+                ? ((
+                    await destination(
+                      Number(r.public_repo_id),
+                      Number(r.github_id),
+                    )
+                  )?.name ?? null)
+                : null,
+            ] as const,
+        ),
+      ),
+    );
+    const current = await rows();
+    if (!current.length) fail("not_found");
     return json({
       gardenId: match[1],
-      creatures: found
+      creatures: current
         .filter((r) => r.seed)
         .map((r) => ({
           seed: r.seed,
           mood: r.mood,
-          linked: r.public_repo_id !== null,
+          name:
+            r.public_repo_id &&
+            found.some(
+              (old) =>
+                old.seed === r.seed && old.public_repo_id === r.public_repo_id,
+            )
+              ? (names.get(r.seed) ?? null)
+              : null,
         })),
     });
   }
-  if (path === "/" || /^\/g\/[a-f0-9]{32}$|^\/pair\/[\w-]+$/.test(path))
-    return asset(c, path);
+  if (path === "/" || /^\/g\/[a-f0-9]{32}$/.test(path)) return asset(c, path);
   fail("not_found");
 }
 function asset(c: Context, path: string) {
@@ -187,9 +197,6 @@ export default {
         {
           error: {
             code,
-            ...(code === "revision_conflict" && e instanceof Failure
-              ? { currentRevision: e.revision }
-              : {}),
           },
         },
         statusByCode[code],
@@ -223,14 +230,21 @@ export default {
       response = json({ error: { code: "closed" } }, 503);
     }
     const result = new Response(response.body, response);
-    // no-transform keeps a compressing proxy (Cloudflare) from weakening the
-    // snapshot ETag to W/"n", which the CLI rejects as an unconfirmed revision.
-    result.headers.set("Cache-Control", api ? "no-store, no-transform" : "no-store");
-    result.headers.set("Referrer-Policy", "no-referrer");
+    result.headers.set(
+      "Cache-Control",
+      api ? "no-store, no-transform" : "no-store",
+    );
+    result.headers.set("X-Frame-Options", "DENY");
+    result.headers.set(
+      "Referrer-Policy",
+      c.url.pathname === "/owner" ? "same-origin" : "no-referrer",
+    );
     if (finalMode) result.headers.set(WORLD_MODE_HEADER, finalMode);
     return result;
   },
   async scheduled(_event: ScheduledController, env: Env) {
-    await rollover(new Context(new Request("https://scheduled.invalid"), env));
+    const c = new Context(new Request("https://scheduled.invalid"), env);
+    if (_event.cron === "*/5 * * * *") await poll(c);
+    else await rollover(c);
   },
 } satisfies ExportedHandler<Env>;

@@ -589,3 +589,9 @@ forwards the Cloudflare-proxied public origin to a loopback process managed by
 pm2. Miniflare runs the same workerd bundle used in local testing and persists
 D1 in SQLite. This keeps the Worker, its access controls and its migrations
 unchanged across rehearsal and release.
+
+## 2026-11-29 · GitHub sign-in fills the shared garden
+
+The website uses a Metadata-read GitHub App. Continue with GitHub authorizes attaching the invited user's own personal installation. If it already exists, discover it through the user token. Otherwise return through a second browser-bound install intent. A webhook can reconcile an existing binding. Local Disconnect removes the garden binding, so reconnecting requires a new owner flow. The terminal publisher and its credentials are retired.
+
+Terminal scans, paths, notes and repository contents stay local. When an owner connects GitHub on the website, the service reads selected repository metadata and stores identifiers, creature state and visibility preferences. Private repository names, descriptions and URLs are never stored or published.

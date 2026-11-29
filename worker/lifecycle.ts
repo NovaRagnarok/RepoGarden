@@ -1,0 +1,237 @@
+import { Context, empty, fail, guard, json, now, type Owner } from "./context";
+import { projection, sync } from "./inventory";
+import { isRepoId } from "../src/world/snapshot";
+
+export async function webhook(c: Context) {
+  const event = c.req.headers.get("x-github-event"),
+    delivery = c.req.headers.get("x-github-delivery");
+  const signature = c.req.headers
+    .get("x-hub-signature-256")
+    ?.match(/^sha256=([a-f0-9]{64})$/)?.[1];
+  if (
+    !event ||
+    !delivery ||
+    !/^[a-zA-Z0-9-]{1,80}$/.test(delivery) ||
+    !signature
+  )
+    fail("forbidden");
+  const bytes = await c.bytes(25 * 1024 * 1024);
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(c.env.GITHUB_WEBHOOK_SECRET),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["verify"],
+  );
+  if (
+    !(await crypto.subtle.verify(
+      "HMAC",
+      key,
+      Uint8Array.from(signature.match(/../g)!, (p) => parseInt(p, 16)),
+      bytes,
+    ))
+  )
+    fail("forbidden");
+  const data = JSON.parse(new TextDecoder().decode(bytes));
+  const ops = [c.sql("INSERT INTO deliveries VALUES(?)", delivery)];
+  const id = data.installation?.id;
+  if (
+    event === "github_app_authorization" &&
+    data.action === "revoked" &&
+    isRepoId(data.sender?.id)
+  ) {
+    ops.push(
+      c.sql(
+        "UPDATE settings SET authorization_generation=authorization_generation+1",
+      ),
+    );
+    const target = "(SELECT id FROM gardens WHERE github_id=?)";
+    for (const table of ["installations", "credentials"])
+      ops.push(
+        c.sql(
+          "DELETE FROM " + table + " WHERE garden_id=" + target,
+          data.sender.id,
+        ),
+      );
+  } else if (isRepoId(id)) {
+    const binding =
+      "(SELECT garden_id FROM installations WHERE installation_id=?)";
+    if (event === "installation" && data.action === "deleted")
+      ops.push(
+        c.sql(
+          "UPDATE settings SET authorization_generation=authorization_generation+1",
+        ),
+        c.sql("DELETE FROM installations WHERE installation_id=?", id),
+      );
+    if (
+      event === "installation" &&
+      ["suspend", "unsuspend"].includes(data.action)
+    ) {
+      ops.push(
+        c.sql(
+          "UPDATE installations SET suspended=?,generation=generation+1,lease=NULL,lease_until=0,due_at=0 WHERE installation_id=?",
+          data.action === "suspend" ? 1 : 2,
+          id,
+        ),
+      );
+      if (data.action === "suspend")
+        ops.push(c.sql("DELETE FROM creatures WHERE garden_id=" + binding, id));
+    }
+    if (event === "repository" || event === "installation_repositories") {
+      if (
+        event === "repository" &&
+        data.repository?.private === true &&
+        isRepoId(data.repository.id)
+      ) {
+        ops.push(
+          c.sql(
+            `UPDATE tracked_repos SET public=0 WHERE garden_id=${binding} AND repo_id=?`,
+            id,
+            data.repository.id,
+          ),
+        );
+      }
+      const removed =
+        event === "repository" &&
+        ["deleted", "transferred"].includes(data.action)
+          ? [data.repository?.id]
+          : (data.repositories_removed ?? []).map((r: { id: number }) => r.id);
+      ops.push(
+        c.sql(
+          "UPDATE installations SET generation=generation+1,lease=NULL,lease_until=0,due_at=0 WHERE installation_id=?",
+          id,
+        ),
+      );
+      ops.push(
+        c.sql(
+          `INSERT OR IGNORE INTO removed_repos SELECT garden_id,value FROM installations,json_each(?) WHERE installation_id=?`,
+          JSON.stringify(removed),
+          id,
+        ),
+      );
+      const added = (data.repositories_added ?? []).map(
+        (r: { id: number }) => r.id,
+      );
+      ops.push(
+        c.sql(
+          `DELETE FROM removed_repos WHERE garden_id=${binding} AND repo_id IN (SELECT value FROM json_each(?))`,
+          id,
+          JSON.stringify(added),
+        ),
+      );
+      ops.push(
+        c.sql(
+          `UPDATE tracked_repos SET selected=0 WHERE garden_id=${binding} AND repo_id IN (SELECT value FROM json_each(?))`,
+          id,
+          JSON.stringify(removed),
+        ),
+      );
+      ops.push(
+        c.sql(
+          `DELETE FROM creatures WHERE garden_id=${binding} AND seed IN (SELECT seed FROM tracked_repos WHERE selected=0)`,
+          id,
+        ),
+      );
+      const garden = await c
+        .sql(
+          "SELECT garden_id FROM installations WHERE installation_id=? AND suspended=0",
+          id,
+        )
+        .first<string>("garden_id");
+      if (garden) ops.push(...projection(c, garden));
+    }
+  }
+  try {
+    await c.env.DB.batch(ops);
+  } catch (e) {
+    if (!String(e).includes("deliveries.id")) throw e;
+  }
+  return empty();
+}
+
+export async function manage(c: Context, owner: Owner) {
+  const garden = owner.id,
+    path = c.url.pathname,
+    method = c.req.method;
+  if (method === "GET" && path === "/v1/me") {
+    const inventory = await c
+      .sql(
+        `SELECT r.seed,CASE WHEN r.hidden THEN 'hidden' WHEN c.seed IS NULL THEN 'waiting' ELSE 'public' END state
+      FROM tracked_repos r LEFT JOIN creatures c ON c.seed=r.seed WHERE r.garden_id=? AND selected ORDER BY ordinal,repo_id`,
+        garden,
+      )
+      .all();
+    const installation = await c
+      .sql(
+        "SELECT installation_id,failures FROM installations WHERE garden_id=?",
+        garden,
+      )
+      .first<{installation_id:number;failures:number}>();
+    return json({
+      settingsUrl: installation
+        ? "https://github.com/settings/installations/" + installation.installation_id
+        : null,
+      gardenId: garden,
+      mode: await c.mode(),
+      connected: !!installation,
+      retrying: !!installation?.failures,
+      inventory: inventory.results,
+    });
+  }
+  if (
+    method === "DELETE" &&
+    (path === "/v1/me/garden" || path === "/v1/me/installation")
+  ) {
+    await c.env.DB.batch([
+      c.sql(
+        "UPDATE settings SET authorization_generation=authorization_generation+1",
+      ),
+      c.sql("DELETE FROM install_intents WHERE garden_id=?", garden),
+      path.endsWith("garden")
+        ? c.sql("DELETE FROM gardens WHERE id=?", garden)
+        : c.sql("DELETE FROM installations WHERE garden_id=?", garden),
+    ]);
+    return empty();
+  }
+  const seed = path.match(/^\/v1\/me\/creatures\/([a-f0-9]{64})$/)?.[1];
+  if (method === "PUT" && seed) {
+    const { hidden } = await c.body("PUT /v1/me/creatures/:s");
+    const mode = await c.mode();
+    if (!hidden && mode !== "open") fail(mode);
+    const allowed = hidden ? "1" : "(SELECT mode FROM settings)='open'";
+    await c.env.DB.batch([
+      guard(
+        c,
+        allowed +
+          " AND EXISTS(SELECT 1 FROM tracked_repos WHERE garden_id=? AND seed=?)",
+        garden,
+        seed,
+      ),
+      c.sql(
+        "UPDATE installations SET generation=generation+1,lease=NULL,lease_until=0 WHERE garden_id=?",
+        garden,
+      ),
+      c.sql(
+        `UPDATE tracked_repos SET hidden=?,ordinal=CASE WHEN ?=0 AND hidden THEN
+        (SELECT max(ordinal)+1 FROM tracked_repos WHERE garden_id=?) ELSE ordinal END WHERE garden_id=? AND seed=?`,
+        Number(hidden),
+        Number(hidden),
+        garden,
+        garden,
+        seed,
+      ),
+      ...projection(c, garden),
+    ]);
+    return empty();
+  }
+}
+export async function poll(c: Context) {
+  const due = await c
+    .sql(
+      "SELECT garden_id FROM installations WHERE lease_until<=? AND due_at<=? ORDER BY due_at LIMIT 20",
+      now(),
+      now(),
+    )
+    .all<{ garden_id: string }>();
+  await Promise.all(due.results.map((r) => sync(c, r.garden_id)));
+}

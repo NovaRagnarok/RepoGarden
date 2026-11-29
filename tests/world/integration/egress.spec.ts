@@ -9,17 +9,7 @@ test("world-browser-egress · a real anonymous visit uses only built assets and 
   try {
     await world.mode("open");
     const owner = await world.login(17);
-    const seed = "a".repeat(64);
-    const checked = await world.request("/v1/me/link-check", {
-      method: "POST", headers: owner.headers, body: JSON.stringify({ publicRepoId: 17 })
-    });
-    expect(checked.status).toBe(200);
-    const { proof } = await checked.json();
-    const publish = await world.request("/v1/me/snapshot", {
-      method: "PUT", headers: { ...owner.headers, "If-Match": '"0"', "World-Link-Proof": Buffer.from(JSON.stringify([proof])).toString("base64url") },
-      body: JSON.stringify({ schemaVersion: 1, creatures: [{ seed, mood: "unknown", publicRepoId: 17 }] })
-    });
-    expect(publish.status).toBe(200);
+    const seed=owner.seed;
     await world.tomorrow();
     const manifest = JSON.parse(await readFile(".world/web/.vite/manifest.json", "utf8"))["index.html"];
     const allowed = new Set(["/", "/g/" + owner.id, "/v1/meadow", "/v1/gardens/" + owner.id,

@@ -15,17 +15,15 @@ not a second app.
 - React 19 + Ink render the UI.
 - `ThemeProvider`, `PrivacyProvider`, and `ToastProvider` wrap the whole app.
 - `@/*` imports resolve to `src/*`.
-The terminal habitat runs in one local Node process. Opening a browser garden or explicitly using a world action connects to a separate Worker. The Workbench previews a versioned snapshot from its last confirmed local copy. The Worker validates conditional writes, controls access and serves daily neighborhoods from D1. The browser renders encounters from the shared deterministic contract.
+The terminal habitat runs locally in one Node process. The shared garden runs independently on the website.
 
 ## Optional shared garden
 
-The v1 API lives in `src/world/`. The Worker, browser and Workbench use the same snapshot bytes, generated names, 24×12 pixel portraits and daily pairing rules.
-Every `/v1/*` response, including errors, carries the current mode in the `World-Mode` header (`open`, `read_only` or `closed`).
-The local creature keeps its existing appearance. A publisher derives a separate public seed from the project's normalized key and a garden-specific secret.
+A same-origin form starts a browser-bound GitHub App authorization with S256 PKCE. An invited owner can connect their existing personal installation or select repositories in the GitHub installer. The Worker consumes each callback intent once and verifies the numeric owner and App through GitHub before binding. User grants and installation tokens stay in request memory.
 
-The Worker runs in workerd (Miniflare) on our host with SQLite-backed D1 behind the Cloudflare proxy. It serves the built browser and API from one origin. The Workbench pairs through an explicit browser approval, keeps the confirmed snapshot under the local application home, and sends a conditional replacement only on confirmation.
-The route examples, schema, render vectors and scene compositions live in `tests/world/fixtures/`.
-Build both entry points with `pnpm world:build`. Wrangler serves assets from `.world/web/` and writes its dry-run bundle to `.world/worker/`.
+The Worker derives each seed from the garden and repository IDs using HMAC-SHA-256. The first complete inventory orders repositories by last push, then numeric ID. Later selections and unhidden creatures join the end. Up to ten appear on the visitor page immediately. Midnight UTC freezes the meadow independently of the five-minute timer that checks for due syncs. The service resolves public names and links through anonymous GitHub reads.
+
+SQLite-backed D1 runs in workerd on the host. Signed lifecycle events and owner withdrawals invalidate in-flight inventory writes. Removing a public creature cascades through meadow slots and waves. Each API response carries the current world mode. Build both browser and Worker entry points with `pnpm world:build`.
 
 ## Top-level flow
 

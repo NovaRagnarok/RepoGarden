@@ -17,7 +17,7 @@ test("rollover measurement · 50 full gardens with 20 daily waves per owner", as
       db.prepare(ids + ", targets(k) AS (VALUES(1) UNION ALL SELECT k+1 FROM targets WHERE k<20) " +
         "INSERT INTO waves(day,from_garden,to_garden,from_seed,to_seed) SELECT ?,printf('%032x',i),printf('%032x',(i+k)%50)," +
         "printf('%064x',10*i+k%10),printf('%064x',10*((i+k)%50)+k%10) FROM owners,targets").bind(day),
-      db.prepare("INSERT INTO credentials VALUES(?,printf('%032x',0),'cli',?)")
+      db.prepare("INSERT INTO credentials VALUES(?,printf('%032x',0),'session',?)")
         .bind(createHash("sha256").update("capacity-fixture").digest("base64url"), Math.floor(world.time / 1000) + 172800)
     ]);
     await world.tomorrow();
@@ -33,7 +33,7 @@ test("rollover measurement · 50 full gardens with 20 daily waves per owner", as
       for (const key of ["meadow", "inbox"]) {
         const then = performance.now();
         const response = await world.request(key === "meadow" ? "/v1/meadow?bucket=" + i : "/v1/me/inbox",
-          { headers: { Authorization: "Bearer capacity-fixture" } });
+          { headers: { Cookie: "session=capacity-fixture" } });
         const data = await response.json();
         reads[key].push(performance.now() - then);
         expect(response.status).toBe(200);

@@ -6,13 +6,16 @@ export interface Env {
   ASSETS: Fetcher;
   GITHUB_CLIENT_ID: string;
   GITHUB_CLIENT_SECRET: string;
-  PROOF_SECRET: string;
+  GITHUB_APP_ID: string;
+  GITHUB_APP_SLUG: string;
+  GITHUB_APP_PRIVATE_KEY: string;
+  GITHUB_WEBHOOK_SECRET: string;
+  CREATURE_SEED_SECRET: string;
   OPERATOR_TOKEN: string;
 }
 export class Failure extends ContractError {
   constructor(
     code: ErrorCode,
-    readonly revision?: number,
     readonly retry?: number,
   ) {
     super(code);
@@ -32,7 +35,7 @@ export const redirect = (location: string, status: number, cookie?: string) =>
       ...(cookie ? { "Set-Cookie": cookie } : {}),
     },
   });
-export const base64 = (bytes: ArrayBuffer) =>
+export const base64 = (bytes: ArrayBufferLike) =>
   btoa(String.fromCharCode(...new Uint8Array(bytes)))
     .replaceAll("+", "-")
     .replaceAll("/", "_")
@@ -69,24 +72,29 @@ export class Context {
       >("mode")) ?? fail("internal_error")
     );
   }
-  async bytes() {
-    if (Number(this.req.headers.get("content-length")) > 16384)
+  async bytes(limit = 16384) {
+    if (Number(this.req.headers.get("content-length")) > limit)
       fail("too_large");
-    const reader = this.req.body?.getReader(),
-      buffer = new Uint8Array(16384);
+    const reader = this.req.body?.getReader();
+    const chunks: Uint8Array[] = [];
     let size = 0;
-    if (reader)
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (size + value.length > buffer.length) {
-          await reader.cancel();
-          fail("too_large");
-        }
-        buffer.set(value, size);
-        size += value.length;
+    while (reader) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > limit) {
+        await reader.cancel();
+        fail("too_large");
       }
-    return buffer.slice(0, size);
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.length;
+    }
+    return bytes;
   }
   async body<R extends Route>(
     route: R,
@@ -107,15 +115,12 @@ export class Context {
     return value as RequestBody<R>;
   }
   async viewer() {
-    const auth = this.req.headers.get("Authorization");
-    const secret = auth
-      ? auth.match(/^Bearer (\S+)$/)?.[1]
-      : this.cookie("session");
+    const secret = this.cookie("session");
     if (!secret) return null;
     const owner = await this.sql(
       "SELECT g.id,g.github_id,c.digest,c.kind FROM credentials c JOIN gardens g ON g.id=c.garden_id WHERE c.digest=? AND c.kind=? AND expires_at>?",
       await digest(secret),
-      auth ? "cli" : "session",
+      "session",
       now(),
     ).first<Owner>();
     if (
@@ -138,15 +143,14 @@ export class Context {
       start,
       max,
     ).first();
-    if (!hit)
-      throw new Failure("rate_limited", undefined, start + period - now());
+    if (!hit) throw new Failure("rate_limited", start + period - now());
   }
 }
 export interface Owner {
   id: string;
   github_id: number;
   digest: string;
-  kind: "cli" | "session";
+  kind: "session";
 }
 export const visible = (garden: string, viewer: string) =>
   `NOT EXISTS(SELECT 1 FROM blocks WHERE (blocker=${garden} AND blocked=${viewer}) OR (blocked=${garden} AND blocker=${viewer}))`;

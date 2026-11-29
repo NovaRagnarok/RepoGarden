@@ -59,7 +59,7 @@ export const test = base.extend<{ world: GardenFixture }>({
       const get = req.method() === "GET";
       if (url.origin === origin) {
         if (get && req.isNavigationRequest() && (path === "/" || /^\/g\/[a-f0-9]{32}$/.test(path) ||
-          (world.owners && (path === "/owner" || /^\/pair\/[a-zA-Z0-9_-]+$/.test(path))))) {
+          (world.owners && path === "/owner"))) {
           return route.fulfill({ path: new URL("index.html", output).pathname, contentType: "text/html" });
         }
         if (get && assets.has(path) && !url.search) return route.fulfill({ path: new URL(path.slice(1), output).pathname });

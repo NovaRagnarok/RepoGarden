@@ -27,13 +27,13 @@ function visitorControls(garden: Garden, mode: Mode, stages: Map<string, HTMLEle
       controls.replaceChildren(el("p", "This is your garden."), link("Open your waves", "/owner"));
       return;
     }
-    const { data } = await request("GET /v1/me/snapshot", "/v1/me/snapshot");
+    const roster = owner.inventory.filter(r=>r.state==="public");
     const safety = moderation(garden.gardenId, () => location.reload());
-    if (!data.snapshot.creatures.length || !garden.creatures.length) {
+    if (!roster.length || !garden.creatures.length) {
       controls.replaceChildren(el("p", "Both gardens need a creature for a visit."), safety);
       return;
     }
-    const from = pickCreature("Your creature", data.snapshot.creatures);
+    const from = pickCreature("Your creature", roster);
     const to = pickCreature("Visit", garden.creatures);
     const visit = el("div");
     const arrive = action("Bring creature here", async () => {
@@ -65,8 +65,8 @@ export async function gardenPage(id: string) {
     const stage = field();
     stage.append(actor(creature.seed, [48, 32, "right"]));
     stages.set(creature.seed, stage);
-    const caption = el("figcaption", el("h2", worldName(creature.seed)), el("p", "Mood: " + creature.mood));
-    if (creature.linked) caption.append(link("View on GitHub", "/v1/gardens/" + id + "/links/" + creature.seed));
+    const caption = el("figcaption", el("h2", creature.name ?? worldName(creature.seed)), el("p", "Mood: " + creature.mood));
+    if (creature.name) caption.append(link("View on GitHub", "/v1/gardens/" + id + "/links/" + creature.seed));
     collection.append(el("figure", stage, caption));
   }
   if (!stages.size) root.append(field(), el("p", "There are no creatures in this garden yet."));

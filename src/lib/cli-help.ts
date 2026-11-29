@@ -13,10 +13,6 @@ Usage:
   repogarden --help                       show this text
   repogarden --version                    print version and exit
 
-Shared garden:
-  In the Workbench portrait, press w to preview and publish a creature.
-  Preview and cancel work offline.
-
 Export options:
   --root <path>     scan <path> instead of cwd
   --out  <file>     output file (GIF default: ~/Downloads/repogarden-<ts>.gif)

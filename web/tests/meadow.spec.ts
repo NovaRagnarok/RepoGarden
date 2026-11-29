@@ -77,7 +77,7 @@ test("world-portrait-pixels · RGBA, accessible names, 500 ms frames and live re
   await page.clock.install();
   await page.clock.pauseAt(new Date(Date.now() + 60_000));
   world.on("GET /v1/gardens/" + home.gardenId, { body: { gardenId: home.gardenId,
-    creatures: portraits.map(p => ({ seed: p.seed, mood: "unknown", linked: false })) } });
+    creatures: portraits.map(p => ({ seed: p.seed, mood: "unknown", name: null })) } });
   await page.goto("/g/" + home.gardenId);
   async function frames(key: "frameA" | "frameB") {
     for (const p of portraits) {
@@ -100,7 +100,7 @@ test("world-portrait-pixels · RGBA, accessible names, 500 ms frames and live re
 test("world-small-populations · empty, solo, one garden and filtered clearing", async ({ page, world }) => {
   world.manifest = { ...world.manifest, residents: [], bucketCount: 0 };
   await page.goto("/");
-  await expect(page.getByText(/Invited publishers/)).toBeVisible();
+  await expect(page.getByText(/New creatures arrive/)).toBeVisible();
   await expect(page.getByRole("img")).toHaveCount(0);
   world.manifest = { ...world.manifest, residents: [home as Resident], bucketCount: 1 };
   await page.reload();
