@@ -1,5 +1,3 @@
-import { worldPortrait } from "../src/world";
-
 const ink = {
   d: "#3a5b3a", g: "#598048", l: "#a1bd6a", b: "#805a3b", t: "#c19158",
   w: "#5c9c9b", h: "#a2d1b4", a: "#efb552", f: "#fff0a8", s: "#b6b78a"
@@ -23,24 +21,6 @@ function stamp(kind: string, rect: (color: string, x: number, y: number, w: numb
   bitmap.forEach((row, dy) => [...row].forEach((key, dx) => {
     if (key !== " ") rect(ink[key as keyof typeof ink], x - Math.floor(bitmap[0].length / 2) + dx, y - bitmap.length + dy, 1, 1);
   }));
-}
-
-export function creaturePortrait(seed: string) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 24;
-  canvas.height = 12;
-  const ctx = canvas.getContext("2d")!;
-  const { frameA, frameB, rgb } = worldPortrait(seed);
-  ctx.fillStyle = rgb;
-  function paint(second: boolean) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const frame = second ? frameB : frameA;
-    frame.forEach((row, y) => row.forEach((on, x) => {
-      if (on) ctx.fillRect(x, y, 1, 1);
-    }));
-  }
-  paint(false);
-  return { canvas, paint };
 }
 
 export function habitatProp(kind: string) {

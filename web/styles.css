@@ -113,8 +113,7 @@ header .brand {
   flex: none;
   overflow: hidden;
 }
-.portrait canvas { display: block; width: 48px; height: 24px; }
-.brand .portrait { width: 34px; }
+.portrait canvas { display: block; width: 32px; height: 32px; }
 
 habitat-scene { display: block; }
 .habitat-stage { position: relative; isolation: isolate; overflow: clip; background: #4d6a3b; }
@@ -130,9 +129,9 @@ habitat-scene { display: block; }
   width: calc(var(--stamp-width) * var(--zoom));
 }
 .habitat-actor {
-  translate: -50% -75%;
-  width: calc(24 * var(--zoom));
-  height: calc(24 * var(--zoom));
+  translate: -50% -100%;
+  width: 64px;
+  height: 64px;
   display: grid;
   place-items: center;
   margin: 0;
@@ -151,7 +150,7 @@ habitat-scene { display: block; }
   background: color-mix(in srgb, var(--canvas-light) 20%, transparent);
   border: 1px solid color-mix(in srgb, var(--canvas-light) 56%, transparent);
 }
-world-portrait { position: relative; display: block; width: 100%; }
+world-portrait { position: relative; display: block; width: 100%; height: 100%; }
 world-portrait::before {
   content: "";
   position: absolute;
@@ -161,7 +160,7 @@ world-portrait::before {
   height: calc(2 * var(--zoom));
   background: var(--sprite-shadow);
 }
-world-portrait canvas { position: relative; width: 100%; }
+world-portrait canvas { position: absolute; bottom: calc(-1 * var(--foot-inset)); width: 100%; }
 world-portrait[data-facing="left"] canvas { transform: scaleX(-1); }
 .habitat-actor[data-state="hidden"] world-portrait { opacity: .48; }
 .habitat-actor[data-state="waiting"] world-portrait { filter: saturate(.35); }
@@ -237,8 +236,8 @@ world-portrait[data-facing="left"] canvas { transform: scaleX(-1); }
 .roster button strong, .roster button strong + span { display: block; }
 .roster button strong + span { color: var(--subtle); }
 .roster .portrait {
-  width: 50px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   background: var(--well);
   border: 1px solid var(--rule);
   box-shadow: var(--well-shadow);

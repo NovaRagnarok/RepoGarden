@@ -1,6 +1,20 @@
 # Creature system
 
-## Base identity
+## Website garden creatures
+
+The website uses four garden families: sprout puffs, meadow mochi, dewdrop
+slimes and bloom folk. Each public seed deterministically picks one of 96
+original sprites in its family. The same sprite appears in the meadow, gardens
+and roster. Appending new artwork to the atlas leaves the v1 selection
+unchanged. Creature names and visibility follow the existing website rules.
+
+The habitat draws 32×32 sprites at 2×. Narrow clearings grow down as the crowd
+grows. Reduced motion keeps creatures at home with their eyes open.
+
+## Terminal invaders
+
+The terminal keeps its local invaders. The generation and behavior rules below
+apply to the terminal.
 Each repository becomes one deterministic invader creature.
 
 ## Generation rules

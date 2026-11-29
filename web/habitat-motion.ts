@@ -1,3 +1,5 @@
+export const habitatCreatureSize = 64;
+
 export type Point = { x: number; y: number };
 export type Facing = "left" | "right";
 export type Route = {
@@ -22,7 +24,8 @@ export function habitatPosition(route: Route, time: number, still = false) {
   const distance = progress * progress * (3 - 2 * progress);
   const travel = destination.x - home.x;
   let facing = restFacing;
-  if (!still && travel && progress < 1) {
+  const walking = progress > 0 && progress < 1 && (travel !== 0 || destination.y !== home.y);
+  if (travel && walking) {
     const movingRight = beat < 42 ? travel > 0 : travel < 0;
     facing = movingRight ? "right" : "left";
   }
@@ -31,6 +34,7 @@ export function habitatPosition(route: Route, time: number, still = false) {
     y: Math.round(home.y + (destination.y - home.y) * distance),
     facing,
     meeting: progress === 1,
+    walking,
   };
 }
 
@@ -41,9 +45,12 @@ export type HabitatGroup = {
   edge?: boolean;
 };
 
-export function habitatLayout(groups: readonly HabitatGroup[], width: number) {
+export function habitatLayout(groups: readonly HabitatGroup[], width: number, scale = 2) {
   const count = groups.reduce((n, group) => n + group.seeds.length, 0);
-  const columns = Math.max(2, Math.min(Math.floor((width - 8) / 29), Math.ceil(Math.sqrt(count * 2))));
+  const pairClearance = Math.ceil(habitatCreatureSize / 2 / scale) + 1;
+  const minSlot = 2 * pairClearance + 2;
+  const columns = Math.max(2, Math.min(Math.floor((width - 8) / minSlot), Math.ceil(Math.sqrt(count * 2))));
+  const rowStep = Math.max(34, Math.ceil(habitatCreatureSize / scale) + 10);
   const rows: HabitatGroup[][] = [];
   for (const group of [...groups].sort((a, b) =>
     Number(!!a.edge) - Number(!!b.edge) ||
@@ -64,22 +71,23 @@ export function habitatLayout(groups: readonly HabitatGroup[], width: number) {
     for (const group of row) {
       const seed = habitatSeed(group.seeds[0]);
       const span = slotWidth * group.seeds.length;
-      const jitter = Math.min(32, (slotWidth - 26) / 2);
+      const spare = Math.max(0, slotWidth / 2 - pairClearance);
+      const jitter = Math.min(27, spare / 2);
       const offset = (seed % 11 - 5) * jitter / 5;
       const center = Math.round(x + span / 2 + offset);
-      const yJitter = slotWidth >= 44 ? 8 : 6;
-      const y = 56 + index * 34 + Math.round((seed % 17 - 8) * yJitter / 8);
+      const yJitter = scale === 2 ? 3 : 4;
+      const y = 56 + index * rowStep + Math.round((seed % 17 - 8) * yJitter / 8);
       const paired = group.seeds.length === 2;
-      const spread = Math.min(23, slotWidth / 2);
+      const spread = Math.min(pairClearance + 12, slotWidth / 2);
       if (paired) meetingSpots.set(group.seeds[0], { x: center, y });
       group.seeds.forEach((id, i) => {
         const hash = habitatSeed(id);
         const side = i ? 1 : -1;
         const home = { x: Math.round(center + (paired ? side * spread : 0)), y: y + (hash % 5 - 2) };
         const pose = group.pose?.[i];
-        const stride = Math.floor(Math.min(18, slotWidth / 2 - 13 - Math.abs(offset)));
+        const stride = Math.floor(Math.min(18, spare - Math.abs(offset)));
         const destination = paired
-          ? { x: center + side * 12, y: y + (pose?.y ?? 0) }
+          ? { x: center + side * pairClearance, y: y + (pose?.y ?? 0) }
           : { x: home.x + (hash % 2 ? stride : -stride), y: home.y + (hash % 9 - 4) };
         routes.set(id, {
           home,
@@ -91,5 +99,5 @@ export function habitatLayout(groups: readonly HabitatGroup[], width: number) {
       x += span;
     }
   });
-  return { routes, meetingSpots, height: Math.max(114, 74 + (rows.length - 1) * 34) };
+  return { routes, meetingSpots, height: Math.max(114, 74 + (rows.length - 1) * rowStep) };
 }

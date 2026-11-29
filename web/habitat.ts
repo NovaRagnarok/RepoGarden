@@ -1,8 +1,9 @@
 import { encounter, pairResidents, worldName } from "../src/world";
 import type { Manifest } from "../src/world";
 import layouts from "../tests/world/fixtures/scenes.json" with { type: "json" };
-import { creaturePortrait, habitatProp, landscape, paintLandscape } from "./art";
-import { habitatLayout, habitatPosition, type Facing, type HabitatGroup, type Point } from "./habitat-motion";
+import { habitatProp, landscape, paintLandscape } from "./art";
+import { creaturePortrait, type CreaturePose } from "./creature-art";
+import { habitatCreatureSize, habitatLayout, habitatPosition, type Facing, type HabitatGroup, type Point } from "./habitat-motion";
 import { contentColumn, el, gardenLink, link } from "./ui";
 
 type Creature = {
@@ -23,24 +24,31 @@ type Meeting = {
 };
 
 class WorldPortrait extends HTMLElement {
-  private paintFrame?: (second: boolean) => void;
-  private previous?: boolean;
+  private paintFrame?: (pose: CreaturePose) => void;
+  private previous: CreaturePose = "rest";
+  private motion = 0;
 
   setCreature(creature: Creature) {
-    const { canvas, paint } = creaturePortrait(creature.seed);
+    const { canvas, paint, motion } = creaturePortrait(creature.seed);
+    this.motion = motion;
     canvas.setAttribute("role", "img");
     canvas.setAttribute("aria-label", creature.name);
     this.dataset.seed = creature.seed;
     this.append(canvas);
     this.paintFrame = paint;
-    this.previous = false;
-    return canvas;
   }
 
-  showFrame(second: boolean) {
-    if (second === this.previous) return;
-    this.previous = second;
-    this.paintFrame?.(second);
+  showFrame(time: number, still: boolean, walking: boolean) {
+    const elapsed = time + this.motion % 6000;
+    let pose: CreaturePose = "rest";
+    if (!still) {
+      if (walking) pose = elapsed % 320 < 160 ? "step" : "rest";
+      else if (elapsed % 6000 < 120) pose = "blink";
+      else if (elapsed % 1000 >= 500) pose = "idle";
+    }
+    if (pose === this.previous) return;
+    this.previous = pose;
+    this.paintFrame?.(pose);
   }
 }
 customElements.define("world-portrait", WorldPortrait);
@@ -60,7 +68,6 @@ class HabitatScene extends HTMLElement {
   private motion = matchMedia("(prefers-reduced-motion: reduce)");
   private resize = new ResizeObserver(() => this.layout());
   private frame = 0;
-  private idleStart = 0;
   private width = 0;
   private scale = 0;
   private inset = 0;
@@ -71,6 +78,7 @@ class HabitatScene extends HTMLElement {
   private meetings = new Map<string, Meeting>();
   private selected?: string;
   private returnFocus?: HTMLButtonElement;
+  private cardHeight = 0;
 
   setContent(heading: HTMLHeadingElement, beforeRoster?: Node, afterRoster?: Node) {
     heading.className = "title-plate plate";
@@ -133,8 +141,9 @@ class HabitatScene extends HTMLElement {
         const middle = (Number(pose!.lead[0]) + Number(pose!.partner[0])) / 2;
         this.props.push({
           stamp, wave, anchor: wave ? seeds[0] : ordered[0],
-          x: wave ? 0 : Math.max(-20, Math.min(20, Math.round((Number(x) - middle) / 2))),
-          y: wave ? -14 : Math.max(-16, Number(y) - 28),
+          // Keep the prop in the gap while the larger portraits close in.
+          x: wave ? 0 : Math.max(-2, Math.min(2, Math.round((Number(x) - middle) / 8))),
+          y: Math.max(-16, Number(y) - 28),
         });
         this.stage.append(stamp);
       }
@@ -145,7 +154,7 @@ class HabitatScene extends HTMLElement {
       const { seed, name, state, status } = creature;
       if (!this.meetings.has(seed)) this.groups.push({ seeds: [seed], edge: state === "hidden" || state === "waiting" ? true : undefined });
       const sprite = new WorldPortrait();
-      const spriteCanvas = sprite.setCreature(creature);
+      sprite.setCreature(creature);
       const button = el("button", sprite);
       button.type = "button";
       button.className = "habitat-actor";
@@ -158,11 +167,7 @@ class HabitatScene extends HTMLElement {
 
       const caption = el("span", el("strong", name));
       if (state && state !== "visiting" && status) caption.append(el("span", status));
-      const stillPortrait = el("canvas");
-      stillPortrait.width = spriteCanvas.width;
-      stillPortrait.height = spriteCanvas.height;
-      stillPortrait.getContext("2d")!.drawImage(spriteCanvas, 0, 0);
-      const portrait = el("span", stillPortrait);
+      const portrait = el("span", creaturePortrait(seed).canvas);
       portrait.className = "portrait";
       portrait.setAttribute("aria-hidden", "true");
       const rosterButton = el("button", portrait, caption);
@@ -188,8 +193,8 @@ class HabitatScene extends HTMLElement {
     const scale = this.zoom.matches ? 3 : 2;
     const width = Math.ceil(this.stage.clientWidth / scale);
     if (!width) return;
-    const planChanged = force || width !== this.width;
-    if (planChanged) this.plan = habitatLayout(this.groups, width);
+    const planChanged = force || width !== this.width || scale !== this.scale;
+    if (planChanged) this.plan = habitatLayout(this.groups, width, scale);
     const inset = Math.max(0, Math.round(innerHeight * 0.65 / scale) - this.plan.height);
     if (!planChanged && scale === this.scale && inset === this.inset) return;
     this.width = width;
@@ -200,15 +205,14 @@ class HabitatScene extends HTMLElement {
     this.stage.style.setProperty("--zoom", `${scale}px`);
     this.stage.style.setProperty("--scene-inset", `${inset * scale}px`);
     this.stage.style.setProperty("--habitat-foreground", String(this.plan.height + 1));
-    this.draw(performance.now());
-    if (this.selected) this.anchorCard(this.selected);
+    if (this.selected) this.cardHeight = this.card.scrollHeight + 2;
+    this.draw();
   }
 
-  private draw = (now: number) => {
+  private draw = () => {
     if (!this.width || document.hidden) return;
     const time = Date.now();
     const still = this.motion.matches;
-    const second = !still && Math.floor((now - this.idleStart) / 500) % 2 === 1;
     for (const [seed, route] of this.plan.routes) {
       const actor = this.actors.get(seed)!;
       const point = habitatPosition(route, time, still);
@@ -216,25 +220,27 @@ class HabitatScene extends HTMLElement {
       const depth = String(point.y);
       if (actor.button.style.zIndex !== depth) actor.button.style.zIndex = depth;
       if (actor.sprite.dataset.facing !== point.facing) actor.sprite.dataset.facing = point.facing;
-      actor.sprite.showFrame(second);
+      actor.sprite.showFrame(time, still, point.walking);
+      if (seed === this.selected) this.anchorCard(point);
     }
     for (const { stamp, anchor, x, y, wave } of this.props) {
       const spot = wave ? habitatPosition(this.plan.routes.get(anchor)!, time, still) : this.plan.meetingSpots.get(anchor)!;
       stamp.hidden = wave && !still && !("meeting" in spot && spot.meeting);
-      if (!stamp.hidden) place(stamp, { x: spot.x + x, y: spot.y + y }, this.scale);
+      if (stamp.hidden) continue;
+      const rise = wave ? -Math.ceil(habitatCreatureSize / this.scale) - 3 : y;
+      place(stamp, { x: spot.x + x, y: spot.y + rise }, this.scale);
     }
   };
 
   private resume = () => {
     cancelAnimationFrame(this.frame);
     if (document.hidden) return;
-    this.idleStart = performance.now();
-    this.draw(this.idleStart);
+    this.draw();
     if (!this.motion.matches) this.frame = requestAnimationFrame(this.tick);
   };
 
-  private tick = (now: number) => {
-    this.draw(now);
+  private tick = () => {
+    this.draw();
     if (!document.hidden) this.frame = requestAnimationFrame(this.tick);
   };
 
@@ -270,18 +276,23 @@ class HabitatScene extends HTMLElement {
     if (creature.control) this.card.append(creature.control);
     button.after(this.card);
     this.card.hidden = false;
-    this.anchorCard(seed);
+    this.cardHeight = this.card.scrollHeight + 2;
+    this.anchorCard(habitatPosition(this.plan.routes.get(seed)!, Date.now(), this.motion.matches));
   }
 
-  private anchorCard(seed: string) {
-    const point = habitatPosition(this.plan.routes.get(seed)!, Date.now(), this.motion.matches);
+  private anchorCard(point: Point) {
     const y = (point.y + this.inset) * this.scale;
-    const cardHeight = this.card.offsetHeight;
-    const limit = this.stage.clientHeight - cardHeight - 8;
-    const below = y + 14;
-    const above = y - cardHeight - 42;
-    this.card.style.setProperty("--card-x", point.x * this.scale + "px");
-    this.card.style.top = Math.max(8, Math.min(limit, above >= 8 ? above : below)) + "px";
+    const above = y - habitatCreatureSize - 8;
+    const below = y + 8;
+    const roomAbove = above - 8;
+    const roomBelow = (this.plan.height + this.inset) * this.scale - 24 - below;
+    const useAbove = roomAbove >= this.cardHeight || (roomBelow < this.cardHeight && roomAbove > roomBelow);
+    const height = Math.max(0, Math.min(this.cardHeight, useAbove ? roomAbove : roomBelow));
+    const x = point.x * this.scale + "px";
+    const top = (useAbove ? above - height : below) + "px";
+    if (this.card.style.getPropertyValue("--card-x") !== x) this.card.style.setProperty("--card-x", x);
+    if (this.card.style.maxHeight !== height + "px") this.card.style.maxHeight = height + "px";
+    if (this.card.style.top !== top) this.card.style.top = top;
   }
 }
 

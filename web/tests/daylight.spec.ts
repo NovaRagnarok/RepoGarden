@@ -50,8 +50,8 @@ async function expectRaster(page: Page, width: number, height: number, scale: nu
   const box = (await stage.boundingBox())!;
   expect(box.x).toBe(0);
   expect(box.width).toBe(width);
-  expect(box.height / height).toBeCloseTo(0.65, 2);
-  await expect(stage.locator("world-portrait canvas").first()).toHaveCSS("width", 24 * scale + "px");
+  expect(box.height + 2).toBeGreaterThanOrEqual(height * 0.65);
+  await expect(stage.locator("world-portrait canvas").first()).toHaveCSS("width", "64px");
   const propScales = await stage.locator(".habitat-prop:visible").evaluateAll(
     props => props.map(prop => prop.getBoundingClientRect().width / (prop as HTMLCanvasElement).width),
   );
@@ -134,7 +134,7 @@ test("resizing keeps the selected creature and card at the new integer scale", a
     const stage = await expectRaster(page, width, 800, scale);
     const layout = habitatLayout(inventory.map(creature => ({
       seeds: [creature.seed], edge: creature.state === "public" ? undefined : true,
-    })), Math.ceil(width / scale));
+    })), Math.ceil(width / scale), scale);
     const point = habitatPosition(layout.routes.get(inventory[4].seed)!, 0, true);
     await expect(actor(page)).toHaveCSS("transform", `matrix(1, 0, 0, 1, ${point.x * scale}, ${point.y * scale})`);
     await expect(selection).toBeFocused();

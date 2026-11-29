@@ -33,8 +33,10 @@ test("world-browser-egress · a real anonymous visit uses only built assets and 
     page.on("console", message => { if (message.type() === "error") browserErrors.push(message.text()); });
     await page.goto(world.origin);
     await expect(page.getByRole("img")).toHaveCount(1);
+    await expect(page.getByRole("img")).toHaveAttribute("data-pose", "rest");
     await page.locator(".habitat-actor").focus();
     await page.locator('.habitat-card a[href="/g/' + owner.id + '"]').click();
+    await expect(page.getByRole("img")).toHaveAttribute("data-pose", "rest");
     await page.locator(".habitat-actor").focus();
     const link = page.getByRole("link", { name: "View on GitHub" });
     await link.hover();

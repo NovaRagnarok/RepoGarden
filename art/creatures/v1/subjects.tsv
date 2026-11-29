@@ -1,0 +1,385 @@
+id	subject	render	image	cell
+sprout-01	two-leaf seedling	sprout-00	1	1
+sprout-02	clover	sprout-00	1	2
+sprout-03	white daisy	sprout-00	1	3
+sprout-04	gold-goggled fern	sprout-00	2	4
+sprout-05	pink tulip	sprout-00	1	5
+sprout-06	pink berries	sprout-00	1	6
+sprout-07	sunflower	sprout-00	1	7
+sprout-08	white snowbell	sprout-00	1	8
+sprout-09	lavender	sprout-00	2	9
+sprout-10	mushroom cap	sprout-00	1	10
+sprout-11	star ivy	sprout-00	2	11
+sprout-12	blue hydrangea	sprout-00	1	12
+sprout-13	a three-pronged ginkgo fan	sprout-01	1	1
+sprout-14	a drooping bluebell	sprout-01	2	2
+sprout-15	a spiral of grape tendrils	sprout-01	1	3
+sprout-16	dangling red currants	sprout-01	1	4
+sprout-17	a golden wheat crown	sprout-01	1	5
+sprout-18	butterfly-shaped sorrel	sprout-01	2	7
+sprout-19	a buttercup on a forked stem	sprout-01	1	8
+sprout-20	a tassel of oat bells	sprout-01	1	9
+sprout-21	two orange kumquats	sprout-01	2	11
+sprout-22	a knot of rosemary	sprout-01	1	12
+sprout-23	a flat rosette of sundew leaves	sprout-02	2	1
+sprout-24	bristly chestnut husks	sprout-02	2	2
+sprout-25	a folded pink cyclamen	sprout-02	2	3
+sprout-26	paired red maple keys	sprout-02	2	4
+sprout-27	a curly pea shoot	sprout-02	1	5
+sprout-28	a drooping fuchsia bell	sprout-02	2	6
+sprout-29	a lobed fig leaf with one hanging fruit	sprout-02	2	7
+sprout-30	a sprig of juniper with blue cones	sprout-02	2	8
+sprout-31	a yellow mimosa cluster	sprout-02	2	9
+sprout-32	purple basil leaves	sprout-02	2	10
+sprout-33	a tall cattail spike	sprout-02	2	11
+sprout-34	a ring of stonecrop rosettes	sprout-02	2	12
+sprout-35	a split monstera leaf	sprout-03	1	1
+sprout-36	arched lily-of-the-valley bells	sprout-03	1	2
+sprout-37	a big green hop cone	sprout-03	1	3
+sprout-38	a striped croton fan	sprout-03	1	4
+sprout-39	puffed paper-lantern husks	sprout-03	1	5
+sprout-40	three red chili peppers	sprout-03	2	6
+sprout-41	a stack of eucalyptus coins	sprout-03	2	7
+sprout-42	a branch of black olives	sprout-03	2	8
+sprout-43	a white horse-chestnut flower spike	sprout-03	1	9
+sprout-44	two winged oak leaves	sprout-03	2	10
+sprout-45	hanging pink amaranth tassels	sprout-03	1	11
+sprout-46	a sunrise aloe rosette	sprout-03	2	12
+sprout-47	an open magnolia bud	sprout-04	1	1
+sprout-48	a wheel of nasturtium leaves	sprout-04	1	2
+sprout-49	a stalk of green star anise fruit	sprout-04	1	3
+sprout-50	a sprig of orange sea buckthorn	sprout-04	1	4
+sprout-51	red dogwood twigs	sprout-04	1	5
+sprout-52	a pink snapdragon tower	sprout-04	1	6
+sprout-53	a cluster of hazelnut catkins	sprout-04	2	7
+sprout-54	a long striped snake-plant blade	sprout-04	2	8
+sprout-55	a split-open cacao pod	sprout-04	1	9
+sprout-56	two stems of buttonbush flowers	sprout-04	1	10
+sprout-57	globe thistle heads	sprout-04	2	11
+sprout-58	a branching antler fern	sprout-04	1	12
+sprout-59	a heart-shaped linden leaf	sprout-05	1	1
+sprout-60	a yellow witch-hazel ribbon crown	sprout-05	1	2
+sprout-61	a candle of purple lupine	sprout-05	1	3
+sprout-62	two stiff yucca blades	sprout-05	2	4
+sprout-63	a dusky bunch of salal berries	sprout-05	1	5
+sprout-64	feathery dill umbels	sprout-05	2	6
+sprout-65	a crown of yellow chamomile discs	sprout-05	2	7
+sprout-66	a dusty miller fan	sprout-05	1	8
+sprout-67	a red poinsettia star	sprout-05	1	9
+sprout-68	a zigzag ric-rac cactus	sprout-05	2	10
+sprout-69	a tied knot of lemongrass	sprout-05	1	11
+sprout-70	a silver dollar seedpod branch	sprout-05	2	12
+sprout-71	a bowling-pin bottle gourd on a vine	sprout-06	1	1
+sprout-72	a striped watermelon wedge leaf	sprout-06	1	2
+sprout-73	a scalloped geranium spray	sprout-06	2	3
+sprout-74	a pink feather celosia stalk	sprout-06	1	4
+sprout-75	a spray of crimson autumn sumac	sprout-06	1	5
+sprout-76	a wiry thyme wreath	sprout-06	2	6
+sprout-77	a white cotton boll split in thirds	sprout-06	2	7
+sprout-78	a flaming red cardinal flower	sprout-06	1	8
+sprout-79	a branch of chocolate mint	sprout-06	2	9
+sprout-80	a stacked string-of-pearls succulent	sprout-06	2	11
+sprout-81	two crossed holly leaves with a berry	sprout-06	1	12
+sprout-82	a blue chicory flower	sprout-07	1	1
+sprout-83	a fan of papyrus tips	sprout-07	2	2
+sprout-84	a drooping orange trumpet vine	sprout-07	2	3
+sprout-85	a purple flowering chive globe	sprout-07	1	4
+sprout-86	three silver sage brushes	sprout-07	1	5
+sprout-87	a twisted corkscrew willow twig	sprout-07	2	6
+sprout-88	a branch of wild quinces	sprout-07	1	7
+sprout-89	flat star-shaped sweetgum leaves	sprout-07	2	8
+sprout-90	a pink bunch of oleander	sprout-07	2	9
+sprout-91	a black poppy seed helmet	sprout-07	2	10
+sprout-92	a red-veined prayer plant rosette	sprout-07	1	11
+sprout-93	an upside-down bleeding heart	sprout-09	2	9
+sprout-94	a wide purple heuchera leaf	sprout-08	2	1
+sprout-95	a hooked pitcher plant	sprout-09	1	1
+sprout-96	a striped zebra haworthia	sprout-09	1	6
+mochi-01	white garden rabbit	mochi-00	2	1
+mochi-02	round-eared mouse	mochi-00	1	2
+mochi-03	yellow chick	mochi-00	1	3
+mochi-04	spiny hedgehog	mochi-00	1	4
+mochi-05	red fox	mochi-00	1	5
+mochi-06	curly lamb	mochi-00	1	6
+mochi-07	miner mole	mochi-00	1	7
+mochi-08	nut-carrying squirrel	mochi-00	1	8
+mochi-09	calico kitten	mochi-00	2	9
+mochi-10	berried fawn	mochi-00	1	10
+mochi-11	blue-capped platypus	mochi-00	2	11
+mochi-12	garden turtle	mochi-00	1	12
+mochi-13	a skunk with two swept stripes	mochi-01	2	1
+mochi-14	a chinchilla with tall spoon ears	mochi-01	1	2
+mochi-15	a striped chipmunk holding a nut	mochi-01	1	3
+mochi-16	a spectacled slow loris with tiny round ears	mochi-01	2	4
+mochi-17	a ferret with a long ribbon tail	mochi-01	1	5
+mochi-18	a beaver with a flat checkered tail	mochi-01	2	8
+mochi-19	a guinea pig with a crest	mochi-01	1	9
+mochi-20	a raccoon with ringed paddle tail	mochi-01	1	11
+mochi-21	a sugar glider with a shoulder cape	mochi-01	1	12
+mochi-22	a pika with round fan ears	mochi-02	2	2
+mochi-23	a mountain goat kid with short upright horns	mochi-02	1	3
+mochi-24	a fawn with speckled shoulders	mochi-02	1	4
+mochi-25	a tiny donkey with flared ears	mochi-02	2	5
+mochi-26	an alpaca with pompoms	mochi-02	1	6
+mochi-27	a brown highland calf with shaggy bangs	mochi-02	1	7
+mochi-28	a spotted piglet with a side curl	mochi-02	1	8
+mochi-29	a donkey-ear wallaby with broad paws	mochi-02	1	11
+mochi-30	a musk ox calf with a fringed coat	mochi-02	1	12
+mochi-31	a barn owl with a pale heart mask	mochi-03	2	1
+mochi-32	a puffin with wedge beak	mochi-03	2	2
+mochi-33	a tawny quail with a comma crest	mochi-03	1	3
+mochi-34	a robin with a red bib	mochi-03	2	4
+mochi-35	a shoebill with a broad blunt bill	mochi-03	1	7
+mochi-36	a crested hoopoe	mochi-03	1	8
+mochi-37	a cockatiel with two upturned feathers	mochi-03	2	10
+mochi-38	a squat partridge with a dark chest crescent	mochi-11	2	10
+mochi-39	a snow leopard cub with long thick tail	mochi-04	1	2
+mochi-40	a sand cat with big low ears	mochi-04	2	3
+mochi-41	a serval kitten with upright ear cups	mochi-04	1	4
+mochi-42	a bobcat with pointed ear tassels and bobtail	mochi-04	1	5
+mochi-43	a ring-tailed lemur with a vertical tail	mochi-04	1	6
+mochi-44	a red panda with white cheek bands	mochi-04	1	7
+mochi-45	a koala with ragged ear fans	mochi-04	1	8
+mochi-46	a wombat with blunt nose	mochi-04	2	9
+mochi-47	a quokka with heart-shaped paws	mochi-04	1	10
+mochi-48	an echidna with broad nose and short spines	mochi-04	1	11
+mochi-49	a pygmy jerboa with long straight ears and thin bent tail	mochi-05	1	1
+mochi-50	a jumping mouse with an extra-long curling tail	mochi-05	1	2
+mochi-51	a star-nosed mole with wedge paws	mochi-05	1	3
+mochi-52	a possum with a bare looped tail	mochi-05	1	5
+mochi-53	a marmot with wide shoulders	mochi-05	1	6
+mochi-54	a spotted cuscus with round fluffy ears	mochi-05	2	7
+mochi-55	a saiga calf with a rounded drooped nose	mochi-05	2	9
+mochi-56	a kinkajou with a curling prehensile tail	mochi-05	1	12
+mochi-57	an ivory stoat with a black tail tip	mochi-06	2	1
+mochi-58	a water vole with folded ears and tiny paws	mochi-06	1	2
+mochi-59	a honey badger with a broad silver mantle	mochi-06	2	3
+mochi-60	a meerkat with upright dark-pointed tail	mochi-06	1	5
+mochi-61	a hyrax with blunt ears and wedge shoulders	mochi-06	2	6
+mochi-62	a Russian dwarf hamster with small feet and a back stripe	mochi-10	2	6
+mochi-63	a spotted quoll with a tapered tail	mochi-06	2	8
+mochi-64	a pine marten with orange bib	mochi-06	2	9
+mochi-65	a binturong with swept white whiskers	mochi-06	2	10
+mochi-66	a rockhopper penguin with yellow brows	mochi-06	2	11
+mochi-67	a soft gray flying fox with folded wings	mochi-07	2	1
+mochi-68	a bat-eared fox with wide upright ears	mochi-07	1	2
+mochi-69	a tortoiseshell kitten with a hooked tail	mochi-07	2	4
+mochi-70	a mallard duckling with a narrow bill	mochi-07	1	6
+mochi-71	a young sage grouse with fan tail	mochi-07	2	7
+mochi-72	a tiny silkie hen with cloud curls	mochi-07	1	8
+mochi-73	a lovebird with hooked pink beak	mochi-07	1	9
+mochi-74	a dark-eyed junco with a white belly	mochi-07	1	12
+mochi-75	a curly-haired poodle puppy with rounded ear puffs	mochi-08	2	1
+mochi-76	a basset puppy with pond-shaped ears	mochi-08	1	2
+mochi-77	a tan corgi puppy with a stubby rump and broad ears	mochi-08	1	3
+mochi-78	a white papillon puppy with butterfly fringe	mochi-08	2	4
+mochi-79	a schnauzer puppy with droopy brows and a side curl tail	mochi-08	2	5
+mochi-80	a bulldog puppy with flat cheeks and a corkscrew tail	mochi-08	1	7
+mochi-81	a spotted dalmatian puppy with a triangular chest	mochi-08	1	8
+mochi-82	a collie puppy with a big white ruff	mochi-08	1	11
+mochi-83	a pygmy hippo calf with four wide toes	mochi-09	2	2
+mochi-84	a tiny zebra foal with black upright mane	mochi-09	2	3
+mochi-85	a plush baby elephant with a short trunk	mochi-09	1	4
+mochi-86	a yak calf with fuzzy black skirt	mochi-09	1	6
+mochi-87	a white goat kid with floppy ears	mochi-09	1	7
+mochi-88	a reindeer calf with a wide forehead	mochi-09	2	9
+mochi-89	a bongo calf with high white cheek stripes	mochi-09	2	11
+mochi-90	a pale arctic fox with low round ears and fluffy white tail	mochi-10	1	1
+mochi-91	a round arctic lemming with dark saddle	mochi-10	1	3
+mochi-92	a flying squirrel with a wide grey gliding mantle	mochi-10	1	5
+mochi-93	a mountain viscacha with fan whiskers	mochi-10	2	9
+mochi-94	a white polar bear cub with blunt ears	mochi-10	1	11
+mochi-95	a pale blue parrotlet with wavy round wings	mochi-11	1	6
+mochi-96	a spotted wood thrush with a stout upright stance	mochi-11	2	11
+dewdrop-01	fresh seedling	dewdrop-00	2	1
+dewdrop-02	pink petal cap	dewdrop-00	1	2
+dewdrop-03	ladybird	dewdrop-00	1	3
+dewdrop-04	large leaf umbrella	dewdrop-00	1	4
+dewdrop-05	snail shell pack	dewdrop-00	1	5
+dewdrop-06	dandelion puff	dewdrop-00	1	6
+dewdrop-07	white daisy leaf	dewdrop-00	1	7
+dewdrop-08	strawberry hat	dewdrop-00	1	8
+dewdrop-09	white bellflower pair	dewdrop-00	2	9
+dewdrop-10	coral berry branch	dewdrop-00	1	10
+dewdrop-11	three white daisies	dewdrop-00	2	11
+dewdrop-12	small pink mushrooms	dewdrop-00	1	12
+dewdrop-13	a keyhole pebble	dewdrop-01	2	1
+dewdrop-14	a ridged blue bottle cap	dewdrop-01	1	2
+dewdrop-15	a tiny bent copper spoon	dewdrop-01	1	3
+dewdrop-16	a red watering can	dewdrop-01	2	4
+dewdrop-17	a fallen feather	dewdrop-01	2	5
+dewdrop-18	a bootlace bow	dewdrop-01	1	6
+dewdrop-19	an ivory shell flute	dewdrop-01	2	7
+dewdrop-20	a spout-shaped seed funnel	dewdrop-01	2	8
+dewdrop-21	a garden twine spool	dewdrop-01	2	9
+dewdrop-22	a folded paper boat	dewdrop-01	1	10
+dewdrop-23	a pair of miniature pruning shears	dewdrop-01	1	11
+dewdrop-24	a tiny banded geode half	dewdrop-01	2	12
+dewdrop-25	a handleless teacup	dewdrop-02	1	1
+dewdrop-26	a split walnut shell	dewdrop-02	2	2
+dewdrop-27	a blue glass marble with a swirl	dewdrop-02	1	3
+dewdrop-28	a yellow rain boot	dewdrop-02	2	4
+dewdrop-29	a checkered picnic napkin	dewdrop-02	2	5
+dewdrop-30	a three-legged milk stool	dewdrop-02	2	6
+dewdrop-31	a little copper bell	dewdrop-02	1	7
+dewdrop-32	a striped candy cane	dewdrop-02	1	8
+dewdrop-33	a four-hole wooden button	dewdrop-02	1	9
+dewdrop-34	a pointed enamel trowel	dewdrop-02	1	10
+dewdrop-35	a tiny compass	dewdrop-02	1	11
+dewdrop-36	a ragged pink ribbon loop	dewdrop-02	2	12
+dewdrop-37	a rolled leaf scroll	dewdrop-03	2	1
+dewdrop-38	a silver thimble	dewdrop-03	1	2
+dewdrop-39	a bronze lantern with square glass	dewdrop-03	1	3
+dewdrop-40	a ring of driftwood	dewdrop-03	1	4
+dewdrop-41	a smooth round quill pot	dewdrop-03	1	5
+dewdrop-42	a triangular paper kite	dewdrop-03	2	6
+dewdrop-43	a purple glass bead necklace	dewdrop-03	1	7
+dewdrop-44	a plaid sock cap	dewdrop-03	1	8
+dewdrop-45	a tiny green rake	dewdrop-03	1	9
+dewdrop-46	a cork stopper	dewdrop-03	1	10
+dewdrop-47	a little mossy brick	dewdrop-03	2	11
+dewdrop-48	a curled sliver of birch bark	dewdrop-03	1	12
+dewdrop-49	a crossed bundle of cut reeds	dewdrop-04	1	1
+dewdrop-50	a broken blue china plate rim	dewdrop-04	2	2
+dewdrop-51	a speckled spearmint pot	dewdrop-04	1	3
+dewdrop-52	a golden acorn-shaped locket	dewdrop-04	2	4
+dewdrop-53	a ceramic frog garden ornament	dewdrop-04	1	5
+dewdrop-54	a wooden spinning top	dewdrop-04	2	6
+dewdrop-55	a dusty red seed packet without writing	dewdrop-04	2	7
+dewdrop-56	a little telescoping spyglass	dewdrop-04	2	8
+dewdrop-57	a miniature windmill sail	dewdrop-04	2	9
+dewdrop-58	a cream scalloped doily	dewdrop-04	2	10
+dewdrop-59	a tiny straw sunhat	dewdrop-04	2	11
+dewdrop-60	a painted porcelain eggshell	dewdrop-04	2	12
+dewdrop-61	a broad wren nest with two eggs	dewdrop-05	1	1
+dewdrop-62	an amber pocket watch	dewdrop-05	1	2
+dewdrop-63	a spool of red thread with needle	dewdrop-05	1	3
+dewdrop-64	a quartz crystal point	dewdrop-05	2	4
+dewdrop-65	a pine pitch bottle	dewdrop-05	1	5
+dewdrop-66	a tiny horseshoe	dewdrop-05	1	6
+dewdrop-67	a little candle in a fluted brass holder	dewdrop-09	2	8
+dewdrop-68	a gray stepping stone with a leaf print	dewdrop-05	1	8
+dewdrop-69	a miniature wicker basket	dewdrop-05	2	9
+dewdrop-70	a stack of blue domino tiles	dewdrop-05	1	10
+dewdrop-71	a round brass padlock	dewdrop-05	1	11
+dewdrop-72	a tiny accordion	dewdrop-05	1	12
+dewdrop-73	a gray barred scallop shell	dewdrop-06	2	1
+dewdrop-74	a blue umbrella charm	dewdrop-06	1	2
+dewdrop-75	a striped orange sugar shell	dewdrop-06	2	3
+dewdrop-76	a wooden apple crate with slats	dewdrop-06	2	4
+dewdrop-77	a tied yellow handkerchief	dewdrop-06	1	5
+dewdrop-78	a violet inkwell with cork	dewdrop-06	1	6
+dewdrop-79	a copper sieve with big holes	dewdrop-06	1	7
+dewdrop-80	a little bee-shaped brooch	dewdrop-06	1	8
+dewdrop-81	a cream garden snail ornament	dewdrop-06	1	9
+dewdrop-82	a tiny red hand fan	dewdrop-06	1	10
+dewdrop-83	a tipped orange traffic cone toy	dewdrop-06	1	11
+dewdrop-84	a little patterned watering hose roll	dewdrop-06	2	12
+dewdrop-85	an upside-down matchbox	dewdrop-07	2	1
+dewdrop-86	a rolled-up garden map without writing	dewdrop-07	1	2
+dewdrop-87	two orange weaving beads on a cord	dewdrop-07	1	3
+dewdrop-88	a little green garden glove	dewdrop-07	2	4
+dewdrop-89	a bristled paintbrush	dewdrop-07	1	5
+dewdrop-90	a white garden fence finial	dewdrop-07	1	6
+dewdrop-91	a copper plant hook	dewdrop-07	1	8
+dewdrop-92	a spoon-shaped seed scoop	dewdrop-07	1	9
+dewdrop-93	an orange bead abacus	dewdrop-07	1	10
+dewdrop-94	a glass terrarium jar	dewdrop-07	2	11
+dewdrop-95	a pale wooden clothespin	dewdrop-07	1	12
+dewdrop-96	a miniature hand mirror with a thick green rim	dewdrop-08	1	6
+bloom-01	round red radish	bloom-00	2	1
+bloom-02	acorn	bloom-00	2	2
+bloom-03	strawberry	bloom-00	2	3
+bloom-04	red cap mushroom	bloom-00	1	4
+bloom-05	pea pod	bloom-00	1	5
+bloom-06	orange pumpkin	bloom-00	1	6
+bloom-07	rosebud	bloom-00	2	7
+bloom-08	pinecone	bloom-00	1	8
+bloom-09	blueberry	bloom-00	1	9
+bloom-10	turnip	bloom-00	1	10
+bloom-11	goggled sunflower seed	bloom-00	2	11
+bloom-12	lemon	bloom-00	1	12
+bloom-13	a purple artichoke	bloom-01	1	1
+bloom-14	a split pomegranate	bloom-01	2	2
+bloom-15	a cob of corn	bloom-01	1	3
+bloom-16	a white garlic bulb	bloom-01	2	4
+bloom-17	a striped eggplant	bloom-01	1	5
+bloom-18	a tapered carrot	bloom-01	2	6
+bloom-19	a squat cabbage	bloom-01	2	7
+bloom-20	a red bell pepper	bloom-01	2	8
+bloom-21	a pink dragon fruit	bloom-01	1	9
+bloom-22	a split avocado	bloom-01	2	10
+bloom-23	a rough pineapple	bloom-01	1	11
+bloom-24	a spiral romanesco	bloom-01	1	12
+bloom-25	a bumpy lychee	bloom-02	1	1
+bloom-26	a spiny durian	bloom-02	1	2
+bloom-27	a segmented lotus pod	bloom-02	2	3
+bloom-28	a starfruit cross-section	bloom-02	1	4
+bloom-29	a round pattypan squash	bloom-02	1	5
+bloom-30	a golden chanterelle	bloom-02	2	6
+bloom-31	a wrinkled morel	bloom-02	1	7
+bloom-32	a blue oyster mushroom cluster	bloom-02	2	8
+bloom-33	a ruched heirloom tomato	bloom-02	1	9
+bloom-34	a squat white onion	bloom-02	2	10
+bloom-35	a two-toned delicata	bloom-02	1	11
+bloom-36	a branching ginger root	bloom-02	2	12
+bloom-37	a pink protea	bloom-03	1	1
+bloom-38	a black-eyed susan	bloom-03	1	2
+bloom-39	a yellow crocus cup	bloom-03	2	3
+bloom-40	a ruffled pink peony	bloom-03	2	5
+bloom-41	an orange marigold	bloom-03	2	7
+bloom-42	a blue hydrangea globe	bloom-03	2	8
+bloom-43	a red hibiscus	bloom-03	1	9
+bloom-44	a white calla lily	bloom-03	1	10
+bloom-45	a yellow daffodil trumpet	bloom-03	1	11
+bloom-46	a red banana flower	bloom-04	2	1
+bloom-47	a yellow zucchini blossom	bloom-04	1	2
+bloom-48	a pink passionflower with a ring of filaments	bloom-04	2	3
+bloom-49	a cream water lily	bloom-04	2	4
+bloom-50	a tall hooded jack-in-the-pulpit	bloom-04	2	5
+bloom-51	a kiwi cut in half	bloom-04	1	6
+bloom-52	a blood orange half	bloom-04	2	7
+bloom-53	an open fig half	bloom-04	1	8
+bloom-54	a red rambutan	bloom-04	1	9
+bloom-55	a broken persimmon	bloom-04	2	10
+bloom-56	green okra with a star-shaped slice	bloom-04	1	11
+bloom-57	a squat green kohlrabi	bloom-05	2	1
+bloom-58	a pale fennel bulb with fronds	bloom-05	2	2
+bloom-59	a striped watermelon	bloom-05	2	3
+bloom-60	a dark red beetroot	bloom-05	1	4
+bloom-61	curly purple kale	bloom-05	2	5
+bloom-62	a closed green Brussels sprout	bloom-05	1	6
+bloom-63	a celeriac with knotted feet	bloom-05	2	7
+bloom-64	a young bamboo shoot	bloom-05	1	8
+bloom-65	a long brown burdock root	bloom-05	1	9
+bloom-66	a tall white king oyster mushroom	bloom-09	1	1
+bloom-67	a yellow spaghetti squash	bloom-05	1	11
+bloom-68	a dark green cucumber with bumps	bloom-05	1	12
+bloom-69	a purple mangosteen	bloom-06	2	1
+bloom-70	a split coconut	bloom-06	2	2
+bloom-71	a long striped pepino melon	bloom-06	2	3
+bloom-72	a pointy black walnut	bloom-06	1	5
+bloom-73	a broad fan-shaped maitake	bloom-06	1	6
+bloom-74	a curling fiddlehead with stacked lobes	bloom-06	1	7
+bloom-75	a paper-thin red nasturtium in flower	bloom-06	1	8
+bloom-76	a tall red torch lily	bloom-06	2	9
+bloom-77	a purple allium flower globe	bloom-06	2	10
+bloom-78	a tall peach hollyhock	bloom-06	1	12
+bloom-79	a jackfruit wedge with big buds	bloom-07	2	1
+bloom-80	a bumpy green breadfruit	bloom-07	1	2
+bloom-81	a green prickly pear pad with one red fruit	bloom-07	1	3
+bloom-82	a dark purple plum	bloom-07	2	5
+bloom-83	a bright orange kumquat	bloom-07	2	6
+bloom-84	a white scallioned spring onion	bloom-07	2	9
+bloom-85	a broad fan of coral fungus	bloom-07	1	10
+bloom-86	a prickly chestnut shell half	bloom-07	1	11
+bloom-87	a two-lobed peanuts-in-shell figure	bloom-07	2	12
+bloom-88	a blue grape hyacinth spike	bloom-08	1	3
+bloom-89	a pink zinnia head	bloom-08	2	7
+bloom-90	a deep violet clematis star	bloom-08	2	8
+bloom-91	a red anemone with dark velvet center	bloom-08	2	10
+bloom-92	a small fig-shaped coffee cherry pair	bloom-09	2	2
+bloom-93	a fuzzy white peach with a seam	bloom-09	1	3
+bloom-94	a squashy red guava half	bloom-09	1	4
+bloom-95	a purple pitcher-shaped columbine flower	bloom-09	2	10
+bloom-96	a burst of orange crocosmia petals	bloom-09	2	11
