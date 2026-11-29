@@ -47,7 +47,8 @@ export async function fixture(
 ) {
   const result = await bundle;
   const provider = fakeGitHub();
-  const stub = { ...provider, id: 17, challenge: "" };
+  const stub = { ...provider, id: 17, beforeGrant: async (_id: number) => {} };
+  const approvals = new Map<string, { challenge: string; account: number }>();
   const runtimeLogs: string[] = [];
   const options = {
     handleRuntimeStdio(stdout, stderr) {
@@ -77,9 +78,15 @@ export async function fixture(
 
       if (url.href === "https://github.com/login/oauth/access_token") {
         const body = await req.json();
-        if (body.code_verifier)
-          assert.equal(hash(body.code_verifier), stub.challenge);
-        return Response.json({ access_token: String(stub.id) });
+        const approval = approvals.get(body.code);
+        if (body.code_verifier) {
+          assert.ok(approval);
+          assert.equal(hash(body.code_verifier), approval.challenge);
+          approvals.delete(body.code);
+        }
+        const account = approval?.account ?? stub.id;
+        await stub.beforeGrant(account);
+        return Response.json({ access_token: String(account) });
       }
       return provider.api(req as unknown as Request);
     },
@@ -196,10 +203,10 @@ export async function fixture(
       "/auth/github/callback?state=" +
       auth.searchParams.get("state") +
       "&" +
-      (deny ? "error=denied" : "code=ok");
+      (deny ? "error=denied" : "code=" + auth.searchParams.get("state"));
     const cookies = { Cookie: start.headers.get("set-cookie")!.split(";")[0] };
-    return async () => {
-      stub.challenge = challenge;
+    return async (account = stub.id) => {
+      if (!deny) approvals.set(auth.searchParams.get("state")!, { challenge, account });
       return {
         response: await request(callback, "GET", undefined, cookies),
         callback,

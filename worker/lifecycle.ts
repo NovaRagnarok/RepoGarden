@@ -1,4 +1,4 @@
-import { Context, empty, fail, guard, json, now, type Owner } from "./context";
+import { accountEligible, collision, Context, empty, fail, guard, json, now, type Owner } from "./context";
 import { installationRepositories, projection, sync } from "./inventory";
 import { isRepoId } from "../src/world/snapshot";
 
@@ -209,12 +209,12 @@ export async function manage(c: Context, owner: Owner) {
     const { hidden } = await c.body("PUT /v1/me/creatures/:s");
     const mode = await c.mode();
     if (!hidden && mode !== "open") fail(mode);
-    const allowed = hidden ? "1" : "(SELECT mode FROM settings)='open'";
+    const allowed = hidden ? "1" : `(SELECT mode FROM settings)='open'
+      AND EXISTS(SELECT 1 FROM gardens g WHERE g.id=tracked_repos.garden_id AND ${accountEligible("g.github_id")})`;
     await c.env.DB.batch([
       guard(
         c,
-        allowed +
-          " AND EXISTS(SELECT 1 FROM tracked_repos WHERE garden_id=? AND seed=?)",
+        `EXISTS(SELECT 1 FROM tracked_repos WHERE garden_id=? AND seed=? AND ${allowed})`,
         garden,
         seed,
       ),
@@ -232,7 +232,12 @@ export async function manage(c: Context, owner: Owner) {
         seed,
       ),
       ...projection(c, garden),
-    ]);
+    ]).catch(async (error: unknown) => {
+      if (!collision(error)) throw error;
+      const currentMode = await c.mode();
+      if (!hidden && currentMode !== "open") fail(currentMode);
+      fail("not_found");
+    });
     return empty();
   }
 }

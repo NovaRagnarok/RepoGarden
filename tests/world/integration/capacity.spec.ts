@@ -53,6 +53,7 @@ test("rollover measurement · 50 full gardens with 20 daily waves per owner", as
         expect(key === "meadow" ? data.residents.length : data.items.length).toBe(key === "meadow" ? 48 : 20);
       }
     }
+    await world.admin("garden-cap", { gardenCap: 51 });
     const join = performance.now();
     const newcomer = await world.login(51);
     // Bucket 9 is the first bucket with 47 residents after the rollover.

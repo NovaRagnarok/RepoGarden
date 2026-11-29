@@ -20,6 +20,17 @@ const yes = (v: unknown): v is true => v === true;
 const uint = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 export const WORLD_MODE_HEADER = "World-Mode";
 export const PUBLIC_GARDEN_CAP = 50;
+export const signInMessages = {
+  full: "All garden spots are taken. Try again later.",
+  restricted: "This GitHub account is restricted from starting or connecting a garden.",
+  paused: "Sign-ups are paused. If you already have a garden, you can still sign in.",
+  expired: "This sign-in has expired. Continue with GitHub to try again.",
+};
+export type SignInRefusal = keyof typeof signInMessages;
+export const signInMessage = (reason: string | null) =>
+  reason && Object.hasOwn(signInMessages, reason)
+    ? signInMessages[reason as SignInRefusal]
+    : undefined;
 export const isWorldMode = (v: unknown) => v === "open" || v === "read_only" || v === "closed";
 export const isGardenId = (v: unknown): v is string => typeof v === "string" && v.length === 32 && !/[^0-9a-f]/.test(v);
 const day = (v: unknown): v is string => typeof v === "string" && v.length === 10 &&
@@ -30,6 +41,7 @@ const manifest = shape({
   warmPairs: list((v: unknown): v is [string, string] => Array.isArray(v) && v.length === 2 && v.every(isSeed))
 });
 const modeBody = shape({ mode: isWorldMode });
+const gardenCap = shape({ gardenCap: isRepoId });
 const inventoryState = (v: unknown) => v === "public" || v === "waiting" || v === "hidden";
 const hidden = shape({ hidden: bool });
 const cursor = (v: unknown): v is number | null => v === null || isRepoId(v);
@@ -53,7 +65,8 @@ export const routes = {
   "GET /v1/me/inbox": route(none, shape({ items: list(shape({ waveId: isRepoId, day, fromGardenId: isGardenId, fromSeed: isSeed, toSeed: isSeed }), 20), nextBefore: cursor })),
   "PUT /v1/me/blocks/:G": route(none, none), "DELETE /v1/me/blocks/:G": route(none, none),
   "POST /v1/reports": route(shape({ gardenId: isGardenId, reason: (v: unknown) => v === "privacy" || v === "abuse" || v === "impersonation" }), shape({ received: yes })),
-  "PUT /v1/admin/invites/:githubId": route(none, none), "DELETE /v1/admin/invites/:githubId": route(none, none),
+  "PUT /v1/admin/account-blocks/:githubId": route(none, none), "DELETE /v1/admin/account-blocks/:githubId": route(none, none),
+  "GET /v1/admin/garden-cap": route(none, gardenCap), "PUT /v1/admin/garden-cap": route(gardenCap, gardenCap),
   "PUT /v1/admin/gardens/:G/visibility": route(hidden, hidden),
   "GET /v1/admin/mode": route(none, modeBody), "PUT /v1/admin/mode": route(modeBody, modeBody)
 };

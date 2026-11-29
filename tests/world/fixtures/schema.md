@@ -6,8 +6,9 @@ Migration 0004 fills available meadow slots as creatures enter the public projec
 
 | Table | Columns and keys | Secondary indexes / purpose |
 |---|---|---|
-| `settings` | singleton `id PK`, `mode`, `manifest_day?`, `manifest_bucket_count?` | One transactional mode and rollover barrier |
-| `invites` | `github_id PK` | Admission |
+| `settings` | singleton `id PK`, `mode`, `manifest_day?`, `manifest_bucket_count?`, `garden_cap` | Transactional mode, rollover and admission barrier |
+| `invites` | `github_id PK` | Retained for compatibility with previous releases |
+| `account_blocks` | `github_id PK` | Operator account exclusions retained after withdrawal |
 | `gardens` | `id PK`, `github_id UNIQUE`, `revision`, `hidden` | One owner, existing IDs retain their public URLs |
 | `creatures` | `seed PK`, `garden_id FK`, `mood`, `public_repo_id?` | `(garden_id,seed)`, unique `(garden_id,public_repo_id)` for linked records. Reject another garden claiming an occupied seed. |
 | `credentials` | `digest PK`, `garden_id FK`, `kind`, `expires_at` | `(garden_id,kind)`, expiry. Delete to revoke. |

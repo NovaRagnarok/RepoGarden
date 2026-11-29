@@ -1,16 +1,17 @@
 import { ContractError, isErrorBody, isWorldMode, routes, WORLD_MODE_HEADER } from "../src/world";
 import type { ErrorCode, RequestBody, ResponseBody, Route } from "../src/world";
+import { signInMessages } from "../src/world/http";
 
 export type Mode = ResponseBody<"GET /v1/me">["mode"];
 
 const messages: Record<ErrorCode, string> = {
   invalid_request: "That request could not be read.",
   unauthenticated: "Sign in to use your garden.",
-  forbidden: "This action needs an invited account.",
+  forbidden: "This account can't do that.",
   not_found: "This part of the garden is unavailable.",
   day_changed: "A new day has begun. Reload before waving.",
   seed_unavailable: "That creature is no longer here.",
-  expired_or_used: "This sign-in has expired. Continue with GitHub to try again.",
+  expired_or_used: signInMessages.expired,
   too_large: "There is too much in this request.",
   invalid_target: "You cannot do that with this garden.",
   rate_limited: "You've reached the limit for now. Try again later.",

@@ -1,7 +1,7 @@
 import { githubSeed } from "../src/world/seed";
 import { PUBLIC_GARDEN_CAP } from "../src/world/http";
 import { isRepoId } from "../src/world/snapshot";
-import { collision, Context, fail, guard, now, token } from "./context";
+import { accountEligible, collision, Context, fail, guard, now, token } from "./context";
 import {
   installationToken,
   pages,
@@ -11,7 +11,9 @@ import {
 
 export function projection(c: Context, garden: string) {
   const eligible =
-    "SELECT seed FROM tracked_repos WHERE garden_id=? AND selected AND NOT hidden AND EXISTS(SELECT 1 FROM installations i WHERE i.garden_id=tracked_repos.garden_id AND i.suspended=0) ORDER BY ordinal,repo_id LIMIT ?";
+    `SELECT r.seed FROM tracked_repos r JOIN installations i USING(garden_id)
+    JOIN gardens g ON g.id=r.garden_id WHERE r.garden_id=? AND r.selected AND NOT r.hidden
+    AND i.suspended=0 AND ${accountEligible("g.github_id")} ORDER BY r.ordinal,r.repo_id LIMIT ?`;
   return [
     c.sql(
       `DELETE FROM creatures WHERE garden_id=? AND seed NOT IN (${eligible})`,
@@ -23,7 +25,7 @@ export function projection(c: Context, garden: string) {
       `INSERT INTO creatures(seed,garden_id,mood,public_repo_id)
       SELECT seed,garden_id,mood,CASE WHEN public THEN repo_id END FROM tracked_repos
       WHERE seed IN (${eligible}) AND (EXISTS(SELECT 1 FROM creatures c WHERE c.seed=tracked_repos.seed)
-      OR ((SELECT mode FROM settings)='open' AND EXISTS(SELECT 1 FROM gardens g JOIN invites i USING(github_id) WHERE g.id=tracked_repos.garden_id))) ON CONFLICT(seed) DO UPDATE SET mood=excluded.mood,public_repo_id=excluded.public_repo_id`,
+      OR (SELECT mode FROM settings)='open') ON CONFLICT(seed) DO UPDATE SET mood=excluded.mood,public_repo_id=excluded.public_repo_id`,
       garden,
       PUBLIC_GARDEN_CAP,
     ),
@@ -98,7 +100,8 @@ export async function sync(
   const garden = binding.garden_id;
   const current = guard(
     c,
-    "EXISTS(SELECT 1 FROM installations WHERE garden_id=? AND lease=? AND generation=?)",
+    `EXISTS(SELECT 1 FROM installations i JOIN gardens g ON g.id=i.garden_id
+    WHERE i.garden_id=? AND i.lease=? AND i.generation=? AND ${accountEligible("g.github_id")})`,
     garden,
     lease,
     binding.generation,
@@ -135,7 +138,6 @@ export async function sync(
         (SELECT COALESCE(max(ordinal),0) FROM tracked_repos WHERE garden_id=?1) pos FROM json_each(?2))
         INSERT INTO tracked_repos(garden_id,repo_id,seed,public,selected,ordinal,mood)
         SELECT ?1,value->>'$.id',value->>'$.seed',value->>'$.pub',1,pos,value->>'$.mood' FROM incoming WHERE
-          EXISTS(SELECT 1 FROM invites WHERE github_id=?3) AND
           ((SELECT mode FROM settings)='open' OR EXISTS(SELECT 1 FROM tracked_repos WHERE garden_id=?1 AND repo_id=value->>'$.id' AND selected))
         ON CONFLICT(garden_id,repo_id) DO UPDATE SET selected=1,
         public=CASE WHEN (SELECT mode FROM settings)='open' THEN excluded.public ELSE min(public,excluded.public) END,
@@ -143,7 +145,6 @@ export async function sync(
         ordinal=CASE WHEN selected THEN ordinal ELSE excluded.ordinal END`,
         garden,
         json,
-        owner,
       ),
       c.sql("UPDATE installations SET suspended=0 WHERE garden_id=?", garden),
       ...projection(c, garden),

@@ -142,7 +142,6 @@ test("owner connects and a signed-out visitor sees public and private creatures 
     const selected=()=>[repo(17,17),repo(17,18,true)];
     world.provider.stub.repositories=selected;
     world.provider.stub.publicRepo=id=>({...repo(17,id),full_name:"fixture/"+name,html_url:"https://github.com/fixture/"+name});
-    await world.admin("invites/17");
     const alice=await ownerContext.newPage();
     await ownerContext.route(world.origin+"/auth/github/start",async route=>{
       const start=await route.fetch({maxRedirects:0});

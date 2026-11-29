@@ -1,5 +1,6 @@
 import {
   Context,
+  accountEligible,
   digest,
   empty,
   fail,
@@ -10,6 +11,7 @@ import {
   token,
 } from "./context";
 import { isRepoId } from "../src/world/snapshot";
+import type { SignInRefusal } from "../src/world/http";
 import { github, pages } from "./github";
 import { sync } from "./inventory";
 interface AuthIntent {
@@ -23,9 +25,16 @@ interface AuthIntent {
 // owner, only a change for that numeric account can invalidate the callback.
 const ownerGeneration =
   "COALESCE((SELECT generation FROM authorization_changes WHERE github_id=?),0)";
-function checkAuthGuard(error: unknown): never {
-  if (collision(error)) fail("expired_or_used");
-  throw error;
+const freshIntent = `${ownerGeneration}<=? AND ?>?`;
+const refusal = (reason: SignInRefusal) => redirect("/owner?signin=" + reason, 303);
+
+async function installationRefusal(c: Context, githubId: number) {
+  const reason = await c.sql(
+    `SELECT CASE WHEN NOT ${accountEligible("?")} THEN 'restricted'
+    WHEN mode<>'open' THEN 'paused' ELSE 'expired' END reason FROM settings`,
+    githubId,
+  ).first<SignInRefusal>("reason");
+  return refusal(reason ?? "expired");
 }
 const cookie = (name: string, value: string, seconds: number) =>
   `${name}=${value}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=${seconds}`;
@@ -41,7 +50,8 @@ async function startInstall(
     browser = token();
   const created = await c
     .sql(
-      `INSERT INTO install_intents SELECT ?,?,?,?,?,?,NULL WHERE ${ownerGeneration}<=? AND ?>?`,
+      `INSERT INTO install_intents SELECT ?,?,?,?,?,?,NULL WHERE ${freshIntent}
+      AND (SELECT mode FROM settings)='open' AND ${accountEligible("?")}`,
       await digest(state),
       await digest(browser),
       garden,
@@ -52,9 +62,10 @@ async function startInstall(
       intent.generation,
       intent.expires_at,
       now(),
+      githubId,
     )
     .run();
-  if (!created.meta.changes) fail("expired_or_used");
+  if (!created.meta.changes) return installationRefusal(c, githubId);
   return redirect(
     "https://github.com/apps/" +
       encodeURIComponent(c.env.GITHUB_APP_SLUG) +
@@ -94,25 +105,31 @@ async function bind(
   githubId: number,
   intent: AuthIntent,
 ) {
-  await c.env.DB.batch([
-    guard(
-      c,
-      `EXISTS(SELECT 1 FROM credentials c JOIN gardens g ON g.id=c.garden_id JOIN invites i ON i.github_id=g.github_id
-      WHERE c.digest=? AND g.id=? AND c.expires_at>? AND ${ownerGeneration}<=? AND ?>?) AND (SELECT mode FROM settings)='open'`,
-      session,
-      garden,
-      now(),
-      githubId,
-      intent.generation,
-      intent.expires_at,
-      now(),
-    ),
-    c.sql(
-      "INSERT INTO installations(garden_id,installation_id) VALUES(?,?) ON CONFLICT(garden_id) DO NOTHING",
-      garden,
-      installation,
-    ),
-  ]).catch(checkAuthGuard);
+  try {
+    await c.env.DB.batch([
+      guard(
+        c,
+        `EXISTS(SELECT 1 FROM credentials c JOIN gardens g ON g.id=c.garden_id
+        WHERE c.digest=? AND g.id=? AND c.expires_at>? AND ${accountEligible("g.github_id")}
+        AND ${freshIntent}) AND (SELECT mode FROM settings)='open'`,
+        session,
+        garden,
+        now(),
+        githubId,
+        intent.generation,
+        intent.expires_at,
+        now(),
+      ),
+      c.sql(
+        "INSERT INTO installations(garden_id,installation_id) VALUES(?,?) ON CONFLICT(garden_id) DO NOTHING",
+        garden,
+        installation,
+      ),
+    ]);
+  } catch (error) {
+    if (collision(error)) return installationRefusal(c, githubId);
+    throw error;
+  }
   return redirect(
     (await sync(c, garden)) ? "/owner" : "/owner?sync=retry",
     303,
@@ -169,7 +186,7 @@ export async function auth(c: Context) {
   await c.limit(ip, "auth_callback", 300, 40);
   const state = params.get("state"),
     browser = c.cookie("oauth");
-  if (!state || !browser) fail("invalid_request");
+  if (!state || !browser) return refusal("expired");
   const args = [await digest(state), await digest(browser), now()];
   const saved = await c
     .sql(
@@ -177,11 +194,12 @@ export async function auth(c: Context) {
       ...args,
     )
     .first<AuthIntent>();
-  if (!saved) fail("expired_or_used");
+  if (!saved) return refusal("expired");
   if (params.has("error")) return redirect("/owner", 303);
   const code = params.get("code");
   if (!code) fail("invalid_request");
-  const sessionOwner = saved.session_digest ? await c.owner() : null;
+  const sessionOwner = saved.session_digest ? await c.viewer() : null;
+  if (saved.session_digest && !sessionOwner) return refusal("expired");
   if (
     saved.session_digest &&
     (sessionOwner?.id !== saved.garden_id ||
@@ -232,38 +250,48 @@ export async function auth(c: Context) {
   const secret = token(),
     session = await digest(secret),
     ttl = 7 * 86400;
-  const [, , issued] = await c.env.DB.batch<{ garden_id: string }>([
-    guard(
-      c,
-      `${ownerGeneration}<=? AND ?>?`,
+  const time = now();
+  const freshness = [user.id, saved.generation, saved.expires_at, time];
+  const [, issued, outcome] = await c.env.DB.batch<{
+    garden_id?: string;
+    reason?: SignInRefusal | null;
+    can_install?: number;
+  }>([
+    c.sql(
+      `INSERT INTO gardens(id,github_id)
+      SELECT lower(hex(randomblob(16))),? FROM settings
+      WHERE mode='open' AND ${accountEligible("?")} AND ${freshIntent}
+      AND (SELECT count(*) FROM gardens)<garden_cap ON CONFLICT(github_id) DO NOTHING`,
       user.id,
-      saved.generation,
-      saved.expires_at,
-      now(),
+      user.id,
+      ...freshness,
     ),
     c.sql(
-      "INSERT INTO gardens(id,github_id) SELECT lower(hex(randomblob(16))),github_id FROM invites WHERE github_id=? AND (SELECT mode FROM settings)='open' ON CONFLICT DO NOTHING",
-      user.id,
-    ),
-    c.sql(
-      "INSERT INTO credentials SELECT ?,id,'session',? FROM gardens WHERE github_id=? RETURNING garden_id",
+      `INSERT INTO credentials SELECT ?,id,'session',? FROM gardens
+      WHERE github_id=? AND ${freshIntent} RETURNING garden_id`,
       session,
-      now() + ttl,
+      time + ttl,
+      user.id,
+      ...freshness,
+    ),
+    c.sql(
+      `SELECT CASE WHEN NOT ${accountEligible("?")} THEN 'restricted'
+        WHEN NOT (${freshIntent}) THEN 'expired'
+        WHEN g.id IS NOT NULL THEN NULL
+        WHEN mode<>'open' THEN 'paused'
+        ELSE 'full' END reason,
+        mode='open' AND ${accountEligible("g.github_id")} AND i.garden_id IS NULL AS can_install
+      FROM settings LEFT JOIN gardens g ON g.github_id=? LEFT JOIN installations i ON i.garden_id=g.id`,
+      user.id,
+      ...freshness,
       user.id,
     ),
-  ]).catch(checkAuthGuard);
-  const garden = issued.results[0]?.garden_id as string;
-  if (!garden) fail("forbidden");
-  const available = await c
-    .sql(
-      `SELECT 1 FROM invites WHERE github_id=? AND (SELECT mode FROM settings)='open'
-    AND NOT EXISTS(SELECT 1 FROM installations WHERE garden_id=?)`,
-      user.id,
-      garden,
-    )
-    .first();
-  let res = redirect("/owner", 303);
-  if (available) {
+  ]);
+  const garden = issued.results[0]?.garden_id;
+  const reason = outcome.results[0]?.reason;
+  if (!garden) return refusal(reason ?? fail("internal_error"));
+  let res = reason ? refusal(reason) : redirect("/owner", 303);
+  if (outcome.results[0]?.can_install) {
     const id = await personalInstallation(c, grant.access_token, user.id);
     res = id
       ? await bind(c, garden, session, id, user.id, saved)

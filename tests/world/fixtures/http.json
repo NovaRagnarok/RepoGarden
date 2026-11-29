@@ -79,7 +79,7 @@
     "specificFailures": [
       400,
       403,
-      410,
+      429,
       503
     ]
   },
@@ -354,9 +354,9 @@
     }
   },
   {
-    "route": "PUT /v1/admin/invites/:githubId",
+    "route": "PUT /v1/admin/account-blocks/:githubId",
     "method": "PUT",
-    "path": "/v1/admin/invites/17",
+    "path": "/v1/admin/account-blocks/17",
     "status": 204,
     "auth": "A",
     "specificFailures": [
@@ -367,10 +367,42 @@
     }
   },
   {
-    "route": "DELETE /v1/admin/invites/:githubId",
+    "route": "DELETE /v1/admin/account-blocks/:githubId",
     "method": "DELETE",
-    "path": "/v1/admin/invites/17",
+    "path": "/v1/admin/account-blocks/17",
     "status": 204,
+    "auth": "A",
+    "specificFailures": [
+      400
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    }
+  },
+  {
+    "route": "GET /v1/admin/garden-cap",
+    "method": "GET",
+    "path": "/v1/admin/garden-cap",
+    "status": 200,
+    "response": {
+      "gardenCap": 50
+    },
+    "auth": "A",
+    "responseHeaders": {
+      "World-Mode": "open"
+    }
+  },
+  {
+    "route": "PUT /v1/admin/garden-cap",
+    "method": "PUT",
+    "path": "/v1/admin/garden-cap",
+    "status": 200,
+    "request": {
+      "gardenCap": 25
+    },
+    "response": {
+      "gardenCap": 25
+    },
     "auth": "A",
     "specificFailures": [
       400
@@ -392,6 +424,7 @@
     },
     "auth": "A",
     "specificFailures": [
+      403,
       404
     ],
     "responseHeaders": {

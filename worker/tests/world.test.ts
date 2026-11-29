@@ -100,7 +100,7 @@ test("world-operations and wave inbox", async (t) => {
   );
 });
 
-test("operator authentication and invite write failures", async (t) => {
+test("operator authentication, cap validation and atomic account blocks", async (t) => {
   const f = await fixture(t);
   for (const candidate of ["", "Bearer x", "Bearer operat0r"]) {
     const headers = candidate ? { Authorization: candidate } : {};
@@ -115,20 +115,30 @@ test("operator authentication and invite write failures", async (t) => {
     (await f.request("/v1/admin/mode", "GET", undefined, f.operator)).status,
     200,
   );
-  assert.equal(
-    (await f.request("/v1/admin/invites/17", "DELETE", undefined, f.operator))
-      .status,
-    204,
-  );
+  const cap = "/v1/admin/garden-cap";
+  const account = "/v1/admin/account-blocks/17";
+  await error(await f.request(cap), "unauthenticated");
+  await error(await f.request(cap, "PUT", { gardenCap: 20 }), "unauthenticated");
+  for (const method of ["PUT", "DELETE"]) {
+    await error(await f.request(account, method), "unauthenticated");
+    await error(await f.request("/v1/admin/invites/17", method, undefined, f.operator), "not_found");
+    await error(await f.request("/v1/admin/account-blocks/1e2", method, undefined, f.operator), "invalid_request");
+  }
+  for (const gardenCap of [0, -1, 1.5, "50", Number.MAX_SAFE_INTEGER + 1]) {
+    await error(await f.request(cap, "PUT", { gardenCap }, f.operator), "invalid_request");
+  }
+  assert.deepEqual(await (await f.request(cap, "GET", undefined, f.operator)).json(), { gardenCap: 50 });
+  assert.deepEqual(await (await f.request(cap, "PUT", { gardenCap: 20 }, f.operator)).json(), { gardenCap: 20 });
+
+  await f.seedOwner(first, 17);
   await f.db
     .prepare(
-      "CREATE TRIGGER broken_invite BEFORE INSERT ON invites BEGIN SELECT RAISE(ABORT,'fault injection'); END",
+      "CREATE TRIGGER broken_hide BEFORE UPDATE OF hidden ON gardens BEGIN SELECT RAISE(ABORT,'fault injection'); END",
     )
     .run();
-  await error(
-    await f.request("/v1/admin/invites/17", "PUT", undefined, f.operator),
-    "internal_error",
-  );
+  await error(await f.request(account, "PUT", undefined, f.operator), "internal_error");
+  assert.equal(await f.db.prepare("SELECT count(*) n FROM account_blocks").first("n"), 0);
+  assert.equal(await f.db.prepare("SELECT count(*) n FROM authorization_changes").first("n"), 0);
 });
 
 test("waves enforce daily limits and preserve paginated receipts", async (t) => {
@@ -225,6 +235,13 @@ test("world-auth and report limits have bounded windows", async (t) => {
   await error(await f.request("/auth/github/start","POST",undefined,{Origin:origin}), "rate_limited");
   f.clock.ms += 300_000;
   assert.equal((await f.request("/auth/github/start","POST",undefined,{Origin:origin})).status, 302);
+  for (let i = 0; i < 40; i++) {
+    const response = await f.request("/auth/github/callback");
+    assert.equal(response.headers.get("location"), "/owner?signin=expired");
+  }
+  await error(await f.request("/auth/github/callback"), "rate_limited");
+  f.clock.ms += 300_000;
+  assert.equal((await f.request("/auth/github/callback")).status, 303);
   const a = await f.seedOwner(first, 17);
   await f.seedOwner(second, 18);
   const report = () =>
@@ -322,4 +339,40 @@ test("malformed UTF-8 fails before report validation", async (t) => {
     await f.request("/v1/reports", "POST", bytes, owner),
     "invalid_request",
   );
+});
+
+test("open admission migration preserves populated state and previous-release queries", async (t) => {
+  const day = "2026-11-29";
+  const previousGardenInsert = "INSERT INTO gardens(id,github_id) SELECT lower(hex(randomblob(16))),github_id FROM invites WHERE github_id=? AND (SELECT mode FROM settings)='open' ON CONFLICT DO NOTHING";
+  const previousQueries = async (db: Awaited<ReturnType<typeof fixture>>["db"]) => {
+    await db.batch([
+      db.prepare("INSERT OR IGNORE INTO invites VALUES(?)").bind(17),
+      db.prepare(previousGardenInsert).bind(17),
+      db.prepare("INSERT INTO settings(id,mode) SELECT 1,'closed' WHERE NOT COALESCE((1),0)"),
+    ]);
+    return db.batch([
+      db.prepare("SELECT mode FROM settings"),
+      db.prepare("SELECT g.id,c.seed,c.public_repo_id FROM gardens g JOIN creatures c ON c.garden_id=g.id WHERE g.id=? AND hidden=0").bind(first),
+      db.prepare("SELECT day,bucket,slot,seed FROM manifest_members WHERE garden_id=?").bind(first),
+      db.prepare("SELECT digest,expires_at FROM credentials WHERE garden_id=?").bind(first),
+    ]).then((results) => results.map((result) => result.results));
+  };
+  let before: Awaited<ReturnType<typeof previousQueries>> | undefined;
+  const f = await fixture(t, async (db) => {
+    await db.batch([
+      db.prepare("UPDATE settings SET mode='open',manifest_day=?,manifest_bucket_count=0").bind(day),
+      db.prepare("INSERT INTO gardens(id,github_id) VALUES(?,17)").bind(first),
+      db.prepare("INSERT INTO installations(garden_id,installation_id) VALUES(?,117)").bind(first),
+      db.prepare("INSERT INTO tracked_repos VALUES(?,71,?,0,1,0,1,'resting')").bind(first, seed),
+      db.prepare("INSERT INTO creatures VALUES(?,?,'resting',NULL)").bind(seed, first),
+      db.prepare("INSERT INTO credentials VALUES('old-session',?,'session',9999999999)").bind(first),
+    ]);
+    before = await previousQueries(db);
+  }, "0005");
+  assert.deepEqual(await previousQueries(f.db), before);
+  assert.deepEqual(await f.db.prepare("SELECT mode,garden_cap FROM settings").first(), { mode: "open", garden_cap: 50 });
+  assert.deepEqual(await f.db.prepare("SELECT github_id FROM invites").first(), { github_id: 17 });
+  assert.equal(await f.db.prepare("SELECT count(*) n FROM account_blocks").first("n"), 0);
+  for (const value of [0, -1, 1.5, "invalid"])
+    await assert.rejects(f.db.prepare("UPDATE settings SET garden_cap=?").bind(value).run(), /CHECK constraint failed/);
 });
