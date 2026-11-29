@@ -116,7 +116,10 @@
       400,
       429,
       503
-    ]
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    }
   },
   {
     "route": "POST /v1/pairings/:id/approve",
@@ -132,7 +135,10 @@
       403,
       409,
       410
-    ]
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    }
   },
   {
     "route": "POST /v1/pairings/:id/redeem",
@@ -152,7 +158,10 @@
       403,
       409,
       410
-    ]
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    }
   },
   {
     "route": "GET /v1/me",
@@ -166,7 +175,10 @@
     "auth": "O",
     "specificFailures": [
       401
-    ]
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    }
   },
   {
     "route": "DELETE /v1/me/credential",
@@ -176,7 +188,10 @@
     "auth": "O",
     "specificFailures": [
       401
-    ]
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    }
   },
   {
     "route": "GET /v1/me/snapshot",
@@ -184,7 +199,8 @@
     "path": "/v1/me/snapshot",
     "status": 200,
     "responseHeaders": {
-      "ETag": "\"0\""
+      "ETag": "\"0\"",
+      "World-Mode": "open"
     },
     "response": {
       "revision": 0,
@@ -217,7 +233,10 @@
       422,
       429,
       503
-    ]
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    }
   },
   {
     "route": "PUT /v1/me/snapshot",
@@ -229,7 +248,8 @@
       "World-Link-Proof": "WyJmaXh0dXJlLXByb29mIl0"
     },
     "responseHeaders": {
-      "ETag": "\"1\""
+      "ETag": "\"1\"",
+      "World-Mode": "open"
     },
     "requestUtf8": "{\"schemaVersion\":1,\"creatures\":[{\"seed\":\"0000000000000000000000000000000000000000000000000000000000000001\",\"mood\":\"unknown\"},{\"seed\":\"0000000000000000000000000000000000000000000000000000000000000002\",\"mood\":\"active\",\"publicRepoId\":17}]}",
     "request": {
@@ -288,7 +308,10 @@
       400,
       409,
       428
-    ]
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    }
   },
   {
     "route": "GET /v1/gardens/:G",
@@ -314,7 +337,10 @@
     "specificFailures": [
       404,
       503
-    ]
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    }
   },
   {
     "route": "GET /v1/gardens/:G/links/:s",
@@ -322,7 +348,8 @@
     "path": "/v1/gardens/00000000000000000000000000000001/links/0000000000000000000000000000000000000000000000000000000000000002",
     "status": 302,
     "responseHeaders": {
-      "Location": "https://github.com/example/fixture"
+      "Location": "https://github.com/example/fixture",
+      "World-Mode": "open"
     },
     "auth": "P",
     "specificFailures": [
@@ -351,7 +378,10 @@
       400,
       404,
       503
-    ]
+    ],
+    "responseHeaders": {
+      "World-Mode": "read_only"
+    }
   },
   {
     "route": "POST /v1/waves",
@@ -375,7 +405,10 @@
       422,
       429,
       503
-    ]
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    }
   },
   {
     "route": "GET /v1/me/inbox",
@@ -398,7 +431,10 @@
     "specificFailures": [
       400,
       503
-    ]
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    }
   },
   {
     "route": "PUT /v1/me/blocks/:G",
@@ -408,7 +444,10 @@
     "auth": "O",
     "specificFailures": [
       422
-    ]
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    }
   },
   {
     "route": "DELETE /v1/me/blocks/:G",
@@ -418,7 +457,10 @@
     "auth": "O",
     "specificFailures": [
       422
-    ]
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    }
   },
   {
     "route": "POST /v1/reports",
@@ -436,7 +478,10 @@
     "specificFailures": [
       422,
       429
-    ]
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    }
   },
   {
     "route": "PUT /v1/admin/invites/:githubId",
@@ -446,7 +491,10 @@
     "auth": "A",
     "specificFailures": [
       400
-    ]
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    }
   },
   {
     "route": "DELETE /v1/admin/invites/:githubId",
@@ -456,7 +504,10 @@
     "auth": "A",
     "specificFailures": [
       400
-    ]
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    }
   },
   {
     "route": "PUT /v1/admin/gardens/:G/visibility",
@@ -472,7 +523,10 @@
     "auth": "A",
     "specificFailures": [
       404
-    ]
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    }
   },
   {
     "route": "GET /v1/admin/mode",
@@ -485,7 +539,10 @@
     "auth": "A",
     "specificFailures": [
       400
-    ]
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    }
   },
   {
     "route": "PUT /v1/admin/mode",
@@ -501,6 +558,9 @@
     "auth": "A",
     "specificFailures": [
       400
-    ]
+    ],
+    "responseHeaders": {
+      "World-Mode": "read_only"
+    }
   }
 ]
