@@ -35,7 +35,7 @@ jobs:
           scripts/tui-smoke.sh
 
   world:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       WRANGLER_SEND_METRICS: "false"
     steps:

@@ -25,9 +25,7 @@ The local creature keeps its existing appearance. A publisher derives a separate
 The M1 Worker serves an empty meadow and the browser shows a labelled development fixture. The route examples, schema, render vectors and scene compositions in `tests/world/fixtures/` define the interfaces for the publishing implementation.
 Build the two entry points with `pnpm world:build`. Wrangler serves the generated assets from `.world/web/`.
 
-Wrangler 4.65 resolves the bundle path relative to its config. The
-`worker/.world` symlink points to the root build directory so the dry run
-writes its bundle beside the browser output. The M1 tarball excludes
+The dry run starts in `worker/` and writes its bundle to `../.world/worker/`. The M1 tarball excludes
 `dist/world`. When the CLI imports the portable contract, include its
 runtime modules in both the npm allowlist and the installed-package check.
 
