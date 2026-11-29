@@ -95,6 +95,7 @@ export interface ScannedRepo {
   path: string;
   name: string;
   project?: ProjectIdentity;
+  identityReliable?: boolean;
   isMainCheckout?: boolean;
   gitDir?: string;
   remote?: RepoRemote;

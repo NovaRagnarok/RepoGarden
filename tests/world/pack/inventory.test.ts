@@ -10,6 +10,7 @@ test("packed CLI contains exactly its release files and compiled CLI modules", (
   const sources = readdirSync(new URL("../../../src/", import.meta.url), { recursive: true });
   const cli = sources.filter(path => /\.tsx?$/.test(path) && !path.endsWith(".d.ts") &&
     !/^(?:world|__tests__)[/\\]/.test(path)).map(path => "dist/" + path.replaceAll("\\", "/").replace(/\.tsx?$/, ".js"));
-  const release = ["package.json", "LICENSE", "README.md", "SECURITY.md", "THIRD_PARTY_NOTICES.md", ...cli];
+  const release = ["package.json", "LICENSE", "README.md", "SECURITY.md", "THIRD_PARTY_NOTICES.md", ...cli,
+    "dist/world/identity.js", "dist/world/http.js", "dist/world/snapshot.js"];
   assert.deepEqual(entries.sort(), release.map(path => "package/" + path).sort());
 });
