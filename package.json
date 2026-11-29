@@ -67,7 +67,7 @@
     "world:typecheck": "tsc --noEmit -p web/tsconfig.json && tsc --noEmit -p worker/tsconfig.json",
     "world:build": "vite build --config web/vite.config.ts && cd worker && wrangler deploy --dry-run --config wrangler.jsonc --outdir ../.world/worker",
     "world:dev": "pnpm world:build && wrangler d1 migrations apply DB --local --config worker/wrangler.jsonc && wrangler dev --local --config worker/wrangler.jsonc",
-    "world:deploy": "wrangler d1 migrations apply DB --remote --config worker/wrangler.jsonc && wrangler deploy --config worker/wrangler.jsonc",
+    "world:deploy": "pnpm world:build && wrangler d1 migrations apply DB --remote --config worker/wrangler.jsonc && wrangler deploy --config worker/wrangler.jsonc",
     "world:test:contract": "node --import tsx --test tests/world/contract/*.test.ts",
     "world:test:worker": "node --import tsx --test --test-concurrency=1 worker/tests/*.test.ts",
     "world:test:web": "playwright test --config web/playwright.config.ts",

@@ -120,7 +120,7 @@ test("visible slots re-pair after removal, with real same-owner and solo fallbac
   assert.deepEqual(pairResidents([b]), [[b,null]]);
   assert.deepEqual(pairResidents([]), []);
 });
-test("world release configuration applies migrations before deploying", () => {
+test("world release builds assets before remote migrations and deployment", () => {
   const read = (name: string) => JSON.parse(readFileSync(new URL("../../../" + name, import.meta.url), "utf8"));
   const config = read("worker/wrangler.jsonc");
   assert.equal(config.main, "index.ts");
@@ -128,5 +128,5 @@ test("world release configuration applies migrations before deploying", () => {
   assert.equal(config.d1_databases[0].binding, "DB");
   assert.equal(config.d1_databases[0].migrations_dir, "migrations");
   assert.equal(read("package.json").scripts["world:deploy"],
-    "wrangler d1 migrations apply DB --remote --config worker/wrangler.jsonc && wrangler deploy --config worker/wrangler.jsonc");
+    "pnpm world:build && wrangler d1 migrations apply DB --remote --config worker/wrangler.jsonc && wrangler deploy --config worker/wrangler.jsonc");
 });
