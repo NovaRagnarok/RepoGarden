@@ -1,5 +1,5 @@
 {
   "extends": "../tsconfig.json",
-  "compilerOptions": { "rootDir": "..", "noEmit": true, "types": ["node"], "lib": ["ES2022", "DOM"] },
+  "compilerOptions": { "rootDir": "..", "noEmit": true, "types": ["node", "vite/client"], "lib": ["ES2022", "DOM"] },
   "include": ["main.ts", "vite.config.ts"]
 }
