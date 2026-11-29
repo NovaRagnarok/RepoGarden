@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import ts from "typescript";
 import {
   deriveWorldSeed, gardenName, worldName, worldPortrait, encodeSnapshot, decodeSnapshot,
-  nextRevision, routes, statusByCode, encodeLinkProof, decodeLinkProof,
+  nextRevision, routes, statusByCode, WORLD_MODE_HEADER, isWorldMode, encodeLinkProof, decodeLinkProof,
   buildBuckets, pairResidents, encounter, utcDay
 } from "../../../src/world";
 import identities from "../fixtures/identity.json" with { type: "json" };
@@ -71,6 +71,28 @@ test("revision preconditions precede no-op writes", () => {
     else assert.equal(nextRevision(v.header, v.current, v.changed), v.next);
   }
 });
+test("every v1 response carries the current World-Mode, including errors", () => {
+  assert.equal(WORLD_MODE_HEADER, "World-Mode");
+  for (const value of ["open", "read_only", "closed"]) assert.ok(isWorldMode(value));
+  for (const value of [null, undefined, "", "OPEN", "paused", "read_only "]) assert.equal(isWorldMode(value), false);
+  for (const row of wire.filter(row => row.path.startsWith("/v1/"))) {
+    const mode = row.responseHeaders?.[WORLD_MODE_HEADER];
+    assert.ok(isWorldMode(mode), row.route);
+    if (row.response && typeof row.response === "object" && "mode" in row.response) {
+      assert.equal(mode, row.response.mode);
+    }
+  }
+  for (const row of errors) {
+    const mode = row.headers[WORLD_MODE_HEADER];
+    const { code } = row.body.error;
+    assert.ok(isWorldMode(mode), code);
+    if (code === "closed" || code === "read_only") {
+      assert.equal(mode, code);
+      assert.equal(row.status, 503);
+    }
+  }
+});
+
 test("HTTP route, proof, manifest, wave and common error fixtures", () => {
   assert.deepEqual(wire.map(v => v.route).sort(), Object.keys(routes).sort());
   for (const v of wire) {

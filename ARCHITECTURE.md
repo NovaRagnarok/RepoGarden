@@ -20,6 +20,7 @@ The terminal habitat runs in one local Node process. Opening a browser garden or
 ## Optional shared garden
 
 The v1 API lives in `src/world/`. The Worker, browser and Workbench use the same snapshot bytes, generated names, 24×12 pixel portraits and daily pairing rules.
+Every `/v1/*` response, including errors, carries the current mode in the `World-Mode` header (`open`, `read_only` or `closed`).
 The local creature keeps its existing appearance. A publisher derives a separate public seed from the project's normalized key and a garden-specific secret.
 
 The M1 Worker serves an empty meadow and the browser shows a labelled development fixture. The route examples, schema, render vectors and scene compositions in `tests/world/fixtures/` define the interfaces for the publishing implementation.
