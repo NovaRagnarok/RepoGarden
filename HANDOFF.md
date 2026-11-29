@@ -1,7 +1,7 @@
 # HANDOFF
 
 Updated: 2026-11-29
-Status: ACTIVE (website creature level-up in review)
+Status: ACTIVE (no level-up run active)
 
 ## Outcome
 
@@ -34,17 +34,17 @@ The website connects selected personal GitHub repositories to the existing garde
   - **Webhooks:** signed deliveries were verified through the proxy, and forged or unsigned ones were refused.
   - **Removal:** hide, GitHub deselection by webhook, disconnect (old link 404), and reconnect with the same creature identity all worked, and the state survived a restart.
 - The website wears the owner-picked "Daylight diorama" style (#120, #121), live and verified on 2026-11-29. On every page a sunlit pixel landscape fills the width, with cream plates, Pixelify Sans headings and Atkinson Hyperlegible Next text and numbers, served from the site itself under OFL. The page opts out of forced dark recolouring. A fresh looks critic compared the build with the approved frames at 1280 and 360 px and passed all four.
-- The garden-creature level-up has a review candidate with four website families
-  and 384 seed-selected designs. The terminal keeps its local invaders. The
-  hosted meadow still uses the previous art. The creature PR needs visual
-  review before rollout.
+- The website's creatures are cute garden residents (#123), live and verified on
+  2026-11-29. There are four owner-picked families (sprout puffs, meadow mochi,
+  dewdrop slimes, bloom folk) and 384 designs, chosen from each public seed and
+  drawn at 32x32. Resting creatures scatter across the meadow without overlapping.
+  The terminal keeps its local invaders. No level-up run is active.
 - The npm prerelease is no longer needed for the shared garden.
 
 ## Single next action
 
-Compare the built garden-creature scenes and contact sheet with the approved
-proof before rolling out the website change. The hosted beta still awaits the
-owner's repository choices on `/owner` and a second consenting demo owner.
+The hosted beta awaits a second consenting demo owner, invited through the
+operator API.
 
 ## Definition of ON
 
