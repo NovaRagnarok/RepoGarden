@@ -18,7 +18,8 @@ const token = (v: unknown): v is string => typeof v === "string" && v.length > 0
 const bool = (v: unknown): v is boolean => typeof v === "boolean";
 const yes = (v: unknown): v is true => v === true;
 const uint = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
-const mode = (v: unknown) => v === "open" || v === "read_only" || v === "closed";
+export const WORLD_MODE_HEADER = "World-Mode";
+export const isWorldMode = (v: unknown) => v === "open" || v === "read_only" || v === "closed";
 export const isGardenId = (v: unknown): v is string => typeof v === "string" && v.length === 32 && !/[^0-9a-f]/.test(v);
 const day = (v: unknown): v is string => typeof v === "string" && v.length === 10 &&
   /^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
@@ -30,7 +31,7 @@ const manifest = shape({
   residents: list(shape({ gardenId: isGardenId, seed: isSeed, mood: isMood }), 48),
   warmPairs: list((v: unknown): v is [string, string] => Array.isArray(v) && v.length === 2 && v.every(isSeed))
 });
-const modeBody = shape({ mode });
+const modeBody = shape({ mode: isWorldMode });
 const ownerCopy = shape({ revision: uint, snapshot });
 const hidden = shape({ hidden: bool });
 const cursor = (v: unknown): v is number | null => v === null || isRepoId(v);
@@ -44,7 +45,7 @@ export const routes = {
   "POST /v1/pairings/:id/approve": route(shape({}), shape({ approved: yes })),
   "POST /v1/pairings/:id/redeem": route(shape({ verifier: (v: unknown): v is string => token(v) &&
     v.length >= 43 && v.length <= 128 && !/[^A-Za-z0-9._~-]/.test(v) }), shape({ credential: token, gardenId: isGardenId, expiresAt: uint })),
-  "GET /v1/me": route(none, shape({ gardenId: isGardenId, mode })),
+  "GET /v1/me": route(none, shape({ gardenId: isGardenId, mode: isWorldMode })),
   "DELETE /v1/me/credential": route(none, none),
   "GET /v1/me/snapshot": route(none, ownerCopy),
   "POST /v1/me/link-check": route(shape({ publicRepoId: isRepoId }), shape({ publicRepoId: isRepoId, url: token, proof: token, expiresAt: uint })),
