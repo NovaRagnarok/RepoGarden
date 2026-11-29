@@ -650,7 +650,7 @@ const App = ({
     setCreatures((current) => (current.length === 0 ? buildDemoCreatures() : current));
     privacy.setMode("demo");
     setPhase("ready");
-    pushToast("demo mode · synthetic repos, type 'demo' to exit", "info", 6000);
+    pushToast("Demo mode uses sample repositories. Type 'demo' to exit.", "info", 6000);
   };
 
   const handleRescan = async () => {

@@ -75,7 +75,7 @@ test("world-encounter-goldens · all six compositions, facing, props and warm po
       }
       await actors.first().focus();
       await expect(page.locator(".habitat-card")).toContainText(scene.name);
-      if (v.warm) await expect(page.getByText("A wave from yesterday carries into today.")).toBeVisible();
+      if (v.warm) await expect(page.getByText("One of these creatures waved to the other yesterday.")).toBeVisible();
     }
   }
 });
@@ -276,7 +276,7 @@ test("world-small-populations · empty, solo, one garden and filtered clearing",
   await expect(page.getByText("No creatures in the meadow yet.")).toBeVisible();
   await expect(page.getByRole("img")).toHaveCount(0);
   await expect(page.locator(".brand canvas")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Your garden" })).toHaveAttribute("href", "/owner");
+  await expect(page.locator("main").getByRole("link", { name: "My garden" })).toHaveAttribute("href", "/owner");
   world.manifest = { ...world.manifest, residents: [home as Resident], bucketCount: 1 };
   await page.reload();
   await expect(page.getByRole("img", { name: worldName(home.seed) })).toBeVisible();
@@ -288,11 +288,11 @@ test("world-small-populations · empty, solo, one garden and filtered clearing",
   await expect(page.getByRole("img")).toHaveCount(2);
   await page.locator(".habitat-stage").getByRole("button", { name: worldName(home.seed) }).focus();
   await expect(page.locator(".habitat-card a")).toHaveCount(1);
-  await expect(page.getByText("A wave from yesterday carries into today.")).toHaveCount(0);
+  await expect(page.getByText("One of these creatures waved to the other yesterday.")).toHaveCount(0);
   world.manifest = { ...world.manifest, bucketCount: 2, residents: [] };
   await page.reload();
   await expect(page.getByText(/no creatures in this clearing/i)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Your garden" })).toHaveAttribute("href", "/owner");
+  await expect(page.locator("main").getByRole("link", { name: "My garden" })).toHaveAttribute("href", "/owner");
   for (let bucket = 0; bucket < 3; bucket++) {
     world.on("GET /v1/meadow" + (bucket ? "?bucket=" + bucket : ""), {
       body: { ...world.manifest, bucket, bucketCount: 3 },

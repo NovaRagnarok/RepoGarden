@@ -20,7 +20,7 @@ async function meadowPage() {
       ? "There are no creatures in this clearing today."
       : "No creatures in the meadow yet."));
   }
-  details.append(link("Your garden", "/owner"));
+  details.append(link("My garden", "/owner"));
   if (data.bucketCount > 1) {
     const nav = el("nav");
     nav.className = "clearings";
@@ -30,7 +30,7 @@ async function meadowPage() {
     details.append(nav);
   }
   scene.setContent(el("h1", "The meadow"), banner(mode), {
-    scenePlate: el("p", "Each creature here is someone's GitHub repository. Tap one to see which."),
+    scenePlate: el("p", "Each creature represents a GitHub repository. Open a creature to find its garden."),
     afterRoster: details,
   });
   return scene;
@@ -78,7 +78,7 @@ async function refresh() {
     const code = error instanceof ContractError ? error.code : null;
     const links = el("div", link("Try again", location.href));
     links.className = "status-links";
-    if (mode === "closed" || code === "closed") links.append(link("Owner access", "/owner"));
+    if (mode === "closed" || code === "closed") links.append(link("My garden", "/owner"));
     main.replaceChildren(pagePlate(
       el("h1", "Shared garden"),
       ...(mode && mode !== code ? [banner(mode)] : []),

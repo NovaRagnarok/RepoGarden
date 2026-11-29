@@ -30,11 +30,11 @@ function visitorControls(garden: Garden, mode: Mode, bring: (guest: string, host
     const roster = owner.inventory.filter(r=>r.state==="public");
     const safety = moderation(garden.gardenId, () => location.reload());
     if (!roster.length || !garden.creatures.length) {
-      controls.replaceChildren(el("p", "Both gardens need a creature for a visit."), safety);
+      controls.replaceChildren(el("p", "Each garden needs a public creature for a visit."), safety);
       return;
     }
     const from = pickCreature("Your creature", roster);
-    const to = pickCreature("Visit", garden.creatures);
+    const to = pickCreature("Creature to visit", garden.creatures);
     const visit = el("div");
     const arrive = action("Bring creature here", async () => {
       const host = to.select.value;
@@ -45,7 +45,7 @@ function visitorControls(garden: Garden, mode: Mode, bring: (guest: string, host
     }, status);
     controls.replaceChildren(el("h2", "Bring a creature"), from.label, to.label, arrive, visit, status, safety);
   }, status);
-  const hint = el("p", "Bring one of your own creatures to wave at this garden. You need a garden of your own.");
+  const hint = el("p", "Visit with a creature from your public garden.");
   hint.id = "visit-hint";
   enter.setAttribute("aria-describedby", hint.id);
   const invitation = el("div", enter, hint);

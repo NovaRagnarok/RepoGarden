@@ -139,7 +139,7 @@ export const OnboardingScreen = ({
       <Box flexDirection={mode === "narrow" ? "column" : "row"} justifyContent="space-between">
         <Box flexDirection="column">
           <Text dimColor color={theme.colors.mutedForeground}>
-            a little local habitat
+            Terminal app
           </Text>
           {responsive.showBigBranding ? (
             <BigText font="slim" color={theme.colors.primary}>
@@ -163,7 +163,7 @@ export const OnboardingScreen = ({
             ? "swap or add scan roots — one per path. Enter rescans, esc cancels."
             : showEmptyState
               ? "nothing turned up in the folders you configured. a few ways forward."
-              : "open app → see repo creatures → remember the smallest next move."}
+              : "Choose which folders RepoGarden should scan."}
         </Text>
       </Box>
 
@@ -175,7 +175,7 @@ export const OnboardingScreen = ({
             ? "scan roots"
             : showEmptyState
               ? "where to go from here"
-              : "choose where your repos live"
+              : "Folders to scan"
         }
         paddingY={1}
       >
@@ -220,26 +220,26 @@ export const OnboardingScreen = ({
         {!editing && !showEmptyState && responsive.showRichChrome ? (
           <>
             <Box flexDirection="column" paddingBottom={1}>
-              <Text>RepoGarden turns local git repos into little creatures.</Text>
-              <Text>awake, happy, stuck, and sleepy creatures show where each repo stands.</Text>
+              <Text>Your Git repositories appear as pixel creatures.</Text>
+              <Text>A creature’s status reflects activity in its repository.</Text>
             </Box>
 
             <Box flexDirection="column" paddingBottom={1}>
               <Text bold color={theme.colors.primary}>
-                the loop
+                Open a project
               </Text>
-              <Text>1. see your repos as creatures</Text>
-              <Text>2. press one for where you left off</Text>
-              <Text>3. open the folder and do one small thing</Text>
-              <Text>4. come back later and pick up the trail</Text>
+              <Text>1. Find a project in the Garden</Text>
+              <Text>2. Press Enter to open its Workbench</Text>
+              <Text>3. Review recent commits and notes</Text>
+              <Text>4. Press o to open the checkout folder</Text>
             </Box>
 
             <Box flexDirection="column" paddingBottom={1}>
               <Text dimColor color={theme.colors.mutedForeground}>
-                stays local · reads only the folders you give it
+                RepoGarden scans only the folders you choose.
               </Text>
               <Text dimColor color={theme.colors.mutedForeground}>
-                app state lives in ~/.repogarden · safe to delete
+                The ~/.repogarden folder holds your settings and notes.
               </Text>
             </Box>
           </>
@@ -247,7 +247,7 @@ export const OnboardingScreen = ({
 
         <Box flexDirection="column" paddingBottom={1}>
           <Text dimColor color={theme.colors.mutedForeground}>
-            one or more folders, comma-separated — Enter to {editing ? "rescan" : "scan"}
+            Separate folders with commas. Press Enter to {editing ? "rescan" : "scan"}
           </Text>
           {/* minHeight={3} pins this to top-border / content / bottom-border.
               Without it, Ink/Yoga occasionally collapses the inline-Text content
@@ -267,7 +267,7 @@ export const OnboardingScreen = ({
             <Box paddingTop={1}>
               <Text dimColor color={theme.colors.mutedForeground} wrap="truncate-end">
                 or press <Text color={theme.colors.primary} bold>d</Text>
-                {" "}to preview the garden with synthetic repos first
+                {" "}to see the Garden with sample repositories
               </Text>
             </Box>
           ) : null}

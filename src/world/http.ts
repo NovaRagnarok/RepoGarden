@@ -21,10 +21,10 @@ const uint = (v: unknown): v is number => typeof v === "number" && Number.isSafe
 export const WORLD_MODE_HEADER = "World-Mode";
 export const PUBLIC_GARDEN_CAP = 50;
 export const signInMessages = {
-  full: "All garden spots are taken. Try again later.",
-  restricted: "This GitHub account is restricted from starting or connecting a garden.",
-  paused: "Sign-ups are paused. If you already have a garden, you can still sign in.",
-  expired: "This sign-in has expired. Continue with GitHub to try again.",
+  full: "There are no spaces for new gardens right now.",
+  restricted: "This GitHub account can't start a garden or connect repositories.",
+  paused: "Sign-ups are paused. You can still sign in to an existing garden.",
+  expired: "This sign-in is no longer valid. Select Continue with GitHub to try again.",
 };
 export type SignInRefusal = keyof typeof signInMessages;
 export const signInMessage = (reason: string | null) =>

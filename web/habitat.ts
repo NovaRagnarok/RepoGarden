@@ -309,7 +309,7 @@ class HabitatScene extends HTMLElement {
       const partner = this.actors.get(meeting.seeds.find(id => id !== seed)!)!.creature;
       this.card.append(el("p", meeting.name + " with " + partner.name + "."));
     }
-    if (meeting?.warm) this.card.append(el("p", "A wave from yesterday carries into today."));
+    if (meeting?.warm) this.card.append(el("p", "One of these creatures waved to the other yesterday."));
     if (creature.control) this.card.append(creature.control);
     button.after(this.card);
     this.card.hidden = false;

@@ -1930,7 +1930,7 @@ export const ReadyShell = ({
       >
         <Box flexDirection="column">
           <Text italic dimColor color={theme.colors.info}>
-            a little local habitat
+            Terminal app
           </Text>
           <Text bold color={theme.colors.foreground}>
             REPOGARDEN
@@ -1940,7 +1940,7 @@ export const ReadyShell = ({
               regardless of state — no viewport shift on toggle. */}
           <Box flexDirection="row" gap={1}>
             <Text dimColor color={theme.colors.mutedForeground}>
-              where your repos live
+              Browse your repositories
             </Text>
             {privacy.enabled ? (
               <Text bold color={theme.colors.warning}>

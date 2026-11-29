@@ -1,27 +1,27 @@
 # RepoGarden
 
-RepoGarden is a local-first pixel habitat where your repositories become tiny deterministic invader creatures.
+RepoGarden turns Git repositories into pixel creatures you can browse in your terminal.
 
-The shared garden lives on the website. [Visit the meadow](https://repogarden.clevercat.app).
+On the website, you can turn repositories from your personal GitHub account into creatures and share your garden. [Visit the meadow](https://repogarden.clevercat.app).
 
 [![My RepoGarden](https://repogarden.clevercat.app/g/9a12b0fbce1181744fbd6d00d34483b9/banner.png)](https://repogarden.clevercat.app/g/9a12b0fbce1181744fbd6d00d34483b9)
 
-The product is intentionally not dashboard-first. The default experience is a living scene that helps you notice projects, recover context, and resume with a small next move.
+Pick a creature in your terminal garden to review recent commits and project notes in the Workbench.
 
-## Local-first 0.9 release candidate
+## The published terminal app
 
-RepoGarden 0.9 is a local-first CLI release candidate. The habitat-first loop, local storage location, and reset behavior are ready for real users, while individual views and optional provider integrations may continue to evolve before v1.
+The npm install below runs the published 0.9 app. To run the code in this repository, see Quick start (from source).
 
 RepoGarden:
 
 - scans only the roots you configure
 - stores app state under `~/.repogarden`
-- never modifies your git repositories
-- leaves repository updates to your normal git workflow outside RepoGarden
-- may read branch names, commit subjects, dirty file names, and small diff previews for display in the habitat
+- leaves your Git repositories unchanged when it scans them
+- can run `git pull` when you choose that action in the 0.9 Workbench
+- reads branch names, commit subjects and changed files for the terminal views
 - can be reset with `rm -rf ~/.repogarden`
 
-The Claude/Codex usage bar is opt-in. If enabled in Settings, it reads local provider CLI credentials to call those providers' usage endpoints directly. Details: [SECURITY.md](SECURITY.md).
+The Claude and Codex usage bar is off by default. If you turn it on in Settings, it uses your local CLI credentials to fetch usage from each provider. Read the [security notes](SECURITY.md) for details.
 
 ## Install the terminal app
 
@@ -32,14 +32,14 @@ repogarden
 
 ## Preview
 
-![RepoGarden TUI — onboarding, then a starry habitat fills with pixel-art repo creatures, then cycles through Rooms and Journal views](docs/images/demo.gif)
+![Earlier RepoGarden terminal demo showing setup, sample creatures in the Garden, Shelf and Journal](docs/images/demo.gif)
 
-Each repo becomes a tiny pixel creature whose look reflects branch state, recency, and dirty files. Pick one and press `↵` to drop into a per-repo workbench. (Regenerate the recording with `vhs tape/demo.tape` — see [`tape/README.md`](tape/README.md).)
+Creatures reflect recent commits, unpushed changes and work in progress. Select one and press `Enter` to open its Workbench. To remake the recording, run `vhs tape/demo.tape` and see [`tape/README.md`](tape/README.md) for the setup.
 
 <details>
 <summary>Static preview</summary>
 
-![RepoGarden TUI — a wide starry habitat populated with pixel-art repo creatures, a creatures sidebar on the left, and a workbench card for the selected repo on the right](docs/images/preview.png)
+![An earlier RepoGarden terminal view with a list of creatures and a card for the selected repository](docs/images/preview.png)
 
 </details>
 
@@ -48,15 +48,13 @@ Each repo becomes a tiny pixel creature whose look reflects branch state, recenc
 After `npm install -g @outsideheaven/repogarden`:
 
 1. Run `repogarden`.
-2. When asked, give it a folder that contains git repos — e.g. `~/repos` or `~/code`. Multiple paths work too (comma- or newline-separated).
-3. The garden fills with one creature per repo. Use `↑` / `↓` to move between them.
-4. Press `g` to cycle Garden → Rooms → Journal → GitHub. The first three are
-   local-repo views; the optional GitHub catalog is available when enabled in
-   Settings.
-5. Press `↵` on a creature to resume in its workbench: one evidence-backed next move is shown first, with `o` to open the folder and `p` to copy its path.
+2. When asked, enter a folder that contains Git repositories, such as `~/repos` or `~/code`. Separate multiple paths with commas.
+3. Use `↑` and `↓` to move between creatures in the Garden.
+4. Press `g` to cycle through Garden, Rooms and Journal.
+5. Use `o` in the Garden to open the selected repository folder. Press `Enter` to open its Workbench, where `p` copies the path.
 6. Press `?` for the full keymap, `s` for settings, `q` to quit.
 
-If anything looks off, `rm -rf ~/.repogarden` resets local state. If you enabled the provider usage bar, `REPOGARDEN_DISABLE_USAGE=1 repogarden` suppresses it for one run.
+Resetting with `rm -rf ~/.repogarden` deletes your local settings, notes and history. To run once with the usage bar off, use `REPOGARDEN_DISABLE_USAGE=1 repogarden`.
 
 ## Requirements
 
@@ -64,7 +62,7 @@ If anything looks off, `rm -rf ~/.repogarden` resets local state. If you enabled
 - `git` on `PATH`
 - a terminal at least 80×24
 
-End users install the published CLI with `npm install -g @outsideheaven/repogarden` (see top of README). For local development the repo uses **pnpm** (pinned via `packageManager` in `package.json`); the easiest way to get the right pnpm version is via [Corepack](https://nodejs.org/api/corepack.html), which ships with Node.
+To run from source, use the **pnpm** version in `package.json`. The steps below use [Corepack](https://nodejs.org/api/corepack.html) to pick that version.
 
 ## Quick start (from source)
 
@@ -76,41 +74,41 @@ pnpm install
 pnpm dev
 ```
 
-That runs the Ink-based terminal UI: scan, garden/rooms/journal views, the optional GitHub catalog, per-repo workbench, mouse + keyboard. `pnpm install` runs the `prepare` script automatically (which builds `dist/`), so `node dist/cli.js` and the `repogarden` bin work right after install.
+`pnpm dev` opens the terminal app from source. `pnpm install` also builds `dist/`, so you can run `node dist/cli.js` after installing.
 
-## Product guardrails
+## Working with multiple checkouts
 
-- The habitat is the product.
-- The workbench is a utility room, not the main surface.
-- If the home screen starts reading like a dashboard, the work is drifting.
+- The source build groups checkouts for the same project into one creature.
+- In the Workbench, press `[` or `]` to choose a checkout.
+- Notes and blockers stay with the project when you switch checkouts.
 
 ## Privacy
 
-RepoGarden is local-first. No repository contents are sent to any RepoGarden-operated server.
+The terminal app keeps repository contents on your computer.
 
-Ordinary startup does not contact npm or another service to check for updates.
+The published 0.9 app checks npm for updates. The source build has no automatic update check.
 
 RepoGarden stores local app data under `~/.repogarden`, including configured roots, project notes, blockers, event logs, repo paths, commit subjects, and branch/vibe snapshots.
 
 During normal operation the app reads repo paths, branch names, commit subjects and authors, dirty file names, and small diff previews for display in the habitat.
 
-GitHub discovery is optional and off by default. If enabled in Settings, RepoGarden uses your existing `gh` CLI login to fetch repository metadata directly from `api.github.com`, matches it to local repos by `origin`, and shows unmatched GitHub repos in a catalog where you can explicitly clone one into a configured local root.
+In the source build, GitHub discovery is off by default. If enabled in Settings, RepoGarden uses your existing `gh` CLI login to fetch repository metadata directly from `api.github.com`, matches it to local repos by `origin`, and shows unmatched GitHub repos in a catalog where you can explicitly clone one into a configured local root.
 
 User-written notes, blockers, and journal content may contain private information. RepoGarden keeps that data local unless you explicitly copy or share it elsewhere.
 
 ### Local data layout
 
-The `~/.repogarden` layout is the supported local storage location for the 0.9 line. Future releases may add files, rename fields, or migrate records, and should keep 0.9 installs readable or migrate them forward without manual edits where practical. If local state ever gets into a bad shape, deleting `~/.repogarden` remains the supported reset path; it never deletes or modifies the git repositories themselves.
+The terminal app stores its files in `~/.repogarden`. Resetting that folder leaves your Git repositories unchanged.
 
-- `tui.json` — app settings, scan roots, theme, view, and feature toggles
-- `projects/<repo-id>.json` — small per-repo memory such as hidden state, last visit, blocker mirror, and garden placement
-- `projects/<repo-id>/notes.json` — per-repo note index
-- `projects/<repo-id>/notes/*.md` — note bodies
-- `events.jsonl` — append-only journal event log
-- `events.meta.json` — journal seed/backfill marker
-- `scan-snapshot.json` — last known vibe, mood, branch, and head per repo
-- `scan-cache.json` — cached scan details for faster startup
-- `github-repos.json` — optional cached GitHub repo metadata when GitHub discovery is enabled
+- `tui.json` (settings and scan folders)
+- `projects/<repo-id>.json` (visibility, last visit, blocker and garden position for each repository)
+- `projects/<repo-id>/notes.json` (index of repository notes)
+- `projects/<repo-id>/notes/*.md` (note text)
+- `events.jsonl` (journal entries)
+- `events.meta.json` (record of journal setup)
+- `scan-snapshot.json` (last recorded mood, branch and commit for each repository)
+- `scan-cache.json` (scan results saved for faster startup)
+- `github-repos.json` (repository details saved when GitHub discovery is on)
 
 ### Reset local data
 
@@ -120,13 +118,13 @@ All local app state lives under `~/.repogarden`. To wipe it and start fresh:
 rm -rf ~/.repogarden
 ```
 
-The next launch will re-run onboarding and rebuild the journal/snapshot from a clean slate. RepoGarden never modifies your git repos themselves — this only clears the app's own files.
+The next time you open RepoGarden, it asks for your scan folders again and starts a new journal. Your Git repositories stay as they are.
 
 ### Claude / Codex usage bar
 
 The Claude/Codex usage bar is off by default. Turn it on from Settings (`s`) with `u`.
 
-When the bar is enabled and any ready view or the workbench renders, RepoGarden attempts to read local Claude Code and Codex CLI OAuth credentials, refreshes tokens if needed, and calls the providers' usage endpoints directly. Refreshed tokens may be written back to the same local file or macOS Keychain entry used by those CLIs.
+With the bar on, RepoGarden uses your Claude Code and Codex CLI credentials to request usage from each provider. If RepoGarden refreshes a token, it may save the new token in the same local file or macOS Keychain entry the CLI uses.
 
 RepoGarden does not send these credentials to any RepoGarden-operated server. The credentials are used only to call the originating provider.
 
@@ -137,7 +135,7 @@ The implementation lives in:
 
 The endpoints used here are not documented public APIs and may change.
 
-To enable or disable the usage bar persistently, open Settings (`s`) and press `u` — the toggle is saved to `~/.repogarden/tui.json`.
+Open Settings (`s`) and press `u` to turn the usage bar on or off. The choice is saved in your local settings.
 
 For a single run without changing the saved setting:
 
@@ -149,11 +147,11 @@ REPOGARDEN_DISABLE_USAGE=1 repogarden
 REPOGARDEN_DISABLE_USAGE=1 pnpm dev
 ```
 
-The env var takes precedence; either path suppresses the network call entirely.
+Both commands turn off usage requests for that run.
 
 ### Reduced motion
 
-The garden tween, dither cross-fade, creature wander, blink, spinner, skeleton, and the boot scene all respect a reduced-motion setting. Open Settings (`s`) and press `m` to toggle it persistently, or set `REPOGARDEN_REDUCED_MOTION=1` / `NO_MOTION=1` (or `CI=true`) for a single run:
+Reduced motion turns off animations such as wandering, blinking and fades. To save the setting, open Settings (`s`) and press `m`. For one run, set `REPOGARDEN_REDUCED_MOTION=1`, `NO_MOTION=1` or `CI=true`.
 
 ```bash
 REPOGARDEN_REDUCED_MOTION=1 repogarden

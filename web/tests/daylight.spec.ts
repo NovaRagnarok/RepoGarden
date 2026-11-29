@@ -77,7 +77,7 @@ for (const [width, height, scale] of [[1280, 800, 3], [360, 780, 2]]) {
       await expect(title).toHaveText(screen === "owner" ? "Round-hollow" : "The meadow");
       const stage = await expectRaster(page, width, height, scale);
       if (screen === "meadow") {
-        const intro = page.getByText("Each creature here is someone's GitHub repository. Tap one to see which.", { exact: true });
+        const intro = page.getByText("Each creature represents a GitHub repository. Open a creature to find its garden.", { exact: true });
         await expect(intro).toBeInViewport({ ratio: 1 });
         await expect(intro).toHaveCSS("font-family", "Atkinson, sans-serif");
         expect((await intro.boundingBox())!.y).toBeLessThan(stage.y + 24);

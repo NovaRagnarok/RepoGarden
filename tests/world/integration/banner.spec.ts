@@ -30,7 +30,7 @@ test("README share uses the anonymous image and offers selectable Markdown at 36
     const imageUrl = garden + "/banner.png";
     const preview = page.waitForResponse(response => response.url() === imageUrl);
     await page.goto(world.origin + "/owner");
-    const heading = page.getByRole("heading", { name: "Show your garden on GitHub" });
+    const heading = page.getByRole("heading", { name: "Add your garden to a GitHub README" });
     await expect(heading).toBeVisible();
     const image = page.getByRole("img", { name: "My RepoGarden" });
     await expect(image).toHaveAttribute("src", imageUrl);

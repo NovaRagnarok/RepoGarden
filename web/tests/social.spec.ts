@@ -83,14 +83,14 @@ test("world-mode-banners · paused browse, 60 second expiry, closure and failed 
   await page.clock.install();
   world.mode = "read_only";
   await page.goto("/");
-  await expect(page.getByText(/Publishing and waves are paused/)).toBeVisible();
+  await expect(page.getByText(/Adding creatures and sending waves are paused/)).toBeVisible();
   await expect(page.getByRole("img")).toHaveCount(2);
   world.mode = "closed";
   world.on("GET /v1/meadow", { status: 503, body: { error: { code: "closed" } } });
   await page.clock.fastForward(60_000);
   const closed = page.locator(".page-plate");
   await expect(closed.getByRole("status")).toHaveText("The shared garden is closed.");
-  await expect(closed.getByRole("link", { name: "Owner access" })).toHaveAttribute("href", "/owner");
+  await expect(closed.getByRole("link", { name: "My garden" })).toHaveAttribute("href", "/owner");
   await expect(page.getByRole("img")).toHaveCount(0);
   world.mode = "open";
   world.on("GET " + target, { body: publicGarden });
@@ -99,7 +99,7 @@ test("world-mode-banners · paused browse, 60 second expiry, closure and failed 
   world.on("GET " + target, { status: 503, body: { error: { code: "upstream_unavailable" } } });
   await page.clock.fastForward(60_000);
   await expect(page.getByRole("img")).toHaveCount(0);
-  await expect(page.getByText(/reach a service/)).toBeVisible();
+  await expect(page.locator(".page-plate").getByRole("status")).toHaveText("RepoGarden couldn't get the information it needed. Try again later.");
 });
 
 test("garden reads require a valid world mode before showing creatures or visit controls", async ({ page }) => {
@@ -108,7 +108,7 @@ test("garden reads require a valid world mode before showing creatures or visit 
       json: publicGarden, headers: mode === null ? {} : { [WORLD_MODE_HEADER]: mode }
     }), { times: 1 });
     await page.goto("/g/" + away.gardenId);
-    await expect(page.getByText("Something went wrong in the garden. Try again later.")).toBeVisible();
+    await expect(page.getByText("RepoGarden couldn't finish that. Try again later.")).toBeVisible();
     await expect(page.getByRole("img")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Visit with a creature" })).toHaveCount(0);
   }
@@ -145,7 +145,7 @@ test("two-gardens · local arrival, explicit wave, duplicate and day change", as
   const bring = page.getByRole("button", { name: "Bring creature here" });
   await expect(bring).toBeVisible(); // The private roster read has finished.
   await page.getByRole("combobox", { name: "Your creature" }).selectOption(home.seed);
-  await page.getByRole("combobox", { name: "Visit", exact: true }).selectOption(away.seed);
+  await page.getByRole("combobox", { name: "Creature to visit", exact: true }).selectOption(away.seed);
   const requestsBeforeArrival = world.calls.length;
   await bring.click();
   await expect(page.getByRole("img", { name: worldName(home.seed) })).toBeVisible();
@@ -159,7 +159,7 @@ test("two-gardens · local arrival, explicit wave, duplicate and day change", as
   reply = { status: 409, body: { error: { code: "day_changed" } } };
   await bring.click();
   await page.getByRole("button", { name: "Wave", exact: true }).click();
-  await expect(page.getByText(/new day has begun/)).toBeVisible();
+  await expect(page.getByText(/The garden day changed/)).toBeVisible();
   await page.reload();
   await expect(page.getByRole("img")).toHaveCount(1);
   expect(world.calls.filter(r => r.method() !== "GET")).toHaveLength(3);
@@ -211,11 +211,11 @@ test("signed-out owner sees the landscape, disclosure and GitHub entry", async (
   const plate = scene.locator(".scene-plate");
   await expect(plate.getByRole("heading", { name: "Start your garden" })).toBeVisible();
   await expect(plate.locator("p")).toHaveText([
-    "Each repository you pick becomes a creature in your garden. Visitors see up to 50 of them, in your garden and in the shared meadow.",
-    "RepoGarden reads repository metadata only: names, visibility and when you last pushed. It never sees your code.",
-    "You choose the repositories on GitHub, and you can change that choice there at any time.",
-    "Public repositories show their name and a link. Private ones show only a generated name.",
-    "You can hide a creature, disconnect GitHub or withdraw your garden at any time.",
+    "Each repository you choose becomes a creature. Visitors see up to 50 creatures in your garden. They can also appear in the shared meadow.",
+    "RepoGarden reads repository details such as names, visibility and last push dates. It never reads your code.",
+    "Choose the repositories on GitHub. You can change your selection there later.",
+    "Visitors see names and links for public repositories. Private repositories get generated names and no links.",
+    "You can hide creatures, disconnect GitHub or withdraw your garden.",
   ]);
   await expect(plate).toBeInViewport({ ratio: 1 });
   const form = plate.locator("form");
@@ -231,15 +231,15 @@ test("sign-in refusals show the reason and let a visitor browse when full", asyn
   world.owners = true;
   world.on("GET /v1/me", { status: 401, body: { error: { code: "unauthenticated" } } });
   await page.goto("/owner?signin=full");
-  await expect(page.getByText("All garden spots are taken. Try again later.")).toBeVisible();
+  await expect(page.getByText("There are no spaces for new gardens right now.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Browse the meadow" })).toHaveAttribute("href", "/");
   await page.goto("/owner?signin=restricted");
-  await expect(page.getByText(/This GitHub account is restricted/)).toBeVisible();
+  await expect(page.getByText(/This GitHub account can't start a garden or connect repositories/)).toBeVisible();
   world.mode = "read_only";
   await page.goto("/owner?signin=paused");
   await expect(page.getByText(/Sign-ups are paused/)).toBeVisible();
   await page.goto("/owner?signin=expired");
-  await expect(page.getByText(/This sign-in has expired/)).toBeVisible();
+  await expect(page.getByText(/This sign-in is no longer valid/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue with GitHub" })).toBeVisible();
 });
 test("world-mode-banners · closed owner can cancel or confirm withdrawal and sign out", async ({ page, world }) => {
@@ -279,8 +279,8 @@ test("owner sees a partial import retry, a waiting creature and an account refus
     inventory:[{seed:home.seed,state:"waiting"},{seed:away.seed,state:"hidden"}]}});
   world.on("GET /v1/me/inbox",{body:{items:[],nextBefore:null}});
   await page.goto("/owner?account=mismatch");
-  await expect(page.getByText("Choose your own GitHub account. Organization repositories come later.")).toBeVisible();
-  await expect(page.getByText(/finish reading your repositories/)).toBeVisible();
+  await expect(page.getByText("Choose your personal GitHub account to connect your repositories.")).toBeVisible();
+  await expect(page.getByText(/Couldn't read your repositories from GitHub/)).toBeVisible();
   await expect(page.locator(".habitat-roster").getByText(/Waiting for a slot/)).toBeVisible();
   await page.locator('.habitat-actor[data-state="hidden"]').focus();
   await expect(page.getByRole("button",{name:"Unhide"})).toBeVisible();
@@ -297,7 +297,7 @@ test("mode change during unhide removes the unavailable action",async({page,worl
   await page.goto("/owner");
   await page.locator('.habitat-actor[data-state="hidden"]').focus();
   await page.getByRole("button",{name:"Unhide"}).click();
-  await expect(page.getByText(/Publishing and waves are paused/)).toBeVisible();
+  await expect(page.getByText(/Adding creatures and sending waves are paused/)).toBeVisible();
   await expect(page.getByRole("button",{name:"Unhide"})).toHaveCount(0);
 });
 
@@ -368,7 +368,7 @@ test("owner selects a waiting creature by keyboard, reviews it, and changes visi
 
   world.mode = "read_only";
   await page.reload();
-  await expect(page.getByText(/Publishing and waves are paused/)).toBeVisible();
+  await expect(page.getByText(/Adding creatures and sending waves are paused/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Withdraw garden" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Disconnect GitHub" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
@@ -419,7 +419,7 @@ test("visitor can browse an empty garden, open the sign-in prompt and reach thei
   await page.goto("/g/" + away.gardenId);
   await expect(page.getByText("There are no creatures in this garden yet.")).toBeVisible();
   await expect(page.locator(".landscape")).toBeVisible();
-  await expect(page.getByText("Bring one of your own creatures to wave at this garden. You need a garden of your own.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Visit with a creature from your public garden.", { exact: true })).toBeVisible();
   expect(world.calls.some(request => pathOf(request) === "/v1/me")).toBe(false);
   await page.getByRole("button", { name: "Visit with a creature" }).click();
   await expect(page.getByText("Sign in to bring one of your creatures.")).toBeVisible();
@@ -448,7 +448,7 @@ test("opening, fetch failure and retry use the shared status plate", async ({ pa
   await expect(plate).toHaveCSS("background-color", "rgb(255, 243, 215)");
   await expect(plate.getByRole("status")).toHaveCSS("font-family", "Atkinson, sans-serif");
   finish!();
-  await expect(plate.getByRole("status")).toContainText("couldn't reach a service");
+  await expect(plate.getByRole("status")).toContainText("couldn't get the information it needed");
   const retry = plate.getByRole("link", { name: "Try again" });
   world.on("GET /v1/meadow", { body: world.manifest });
   await retry.click();
