@@ -105,6 +105,26 @@
     }
   },
   {
+    "route": "GET /v1/me/repository-names",
+    "method": "GET",
+    "path": "/v1/me/repository-names",
+    "status": 200,
+    "response": {
+      "available": true,
+      "names": []
+    },
+    "auth": "O",
+    "specificFailures": [
+      401,
+      403
+    ],
+    "responseHeaders": {
+      "World-Mode": "open",
+      "Cache-Control": "no-store, no-transform",
+      "Cross-Origin-Resource-Policy": "same-origin"
+    }
+  },
+  {
     "route": "DELETE /v1/me/session",
     "method": "DELETE",
     "path": "/v1/me/session",

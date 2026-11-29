@@ -35,7 +35,7 @@ test("world-browser-egress · anonymous navigation, motion, return, withdrawal a
   await expect(page.getByRole("img")).toHaveCount(0);
   world.manifest = { ...world.manifest, residents: [], bucketCount: 0 };
   await page.goBack();
-  await expect(page.getByText(/New creatures arrive/)).toBeVisible();
+  await expect(page.getByText("No creatures in the meadow yet.")).toBeVisible();
   const api = world.calls.filter(r => pathOf(r).startsWith("/v1/")).map(pathOf);
   expect(api).toEqual(["/v1/meadow",target,target,"/v1/meadow"]);
   expect(world.failures).toEqual([]);
@@ -175,7 +175,7 @@ test("signed-out owner sees the disclosure and GitHub entry",async({page,world})
   world.owners=true;
   world.on("GET /v1/me",{status:401,body:{error:{code:"unauthenticated"}}});
   await page.goto("/owner");
-  await expect(page.getByText(/Private repositories get a creature name/)).toBeVisible();
+  await expect(page.getByText(/Visitors see generated names for private repositories/)).toBeVisible();
   await expect(page.getByRole("button",{name:"Continue with GitHub"})).toBeVisible();
 });
 test("world-mode-banners · closed owner can cancel or confirm withdrawal and sign out", async ({ page, world }) => {
@@ -235,15 +235,16 @@ test("mode change during unhide removes the unavailable action",async({page,worl
   await expect(page.getByRole("button",{name:"Unhide"})).toHaveCount(0);
 });
 
-test("owner summary counts public creatures for zero, one, two and eleven selected repositories",async({page,world})=>{
+test("owner summary counts public creatures up to the 50-slot cap",async({page,world})=>{
   world.owners=true;
+  await page.setViewportSize({width:390,height:844});
   world.on("GET /v1/me/inbox",{body:{items:[],nextBefore:null}});
   for(const [count,waiting,message] of [
     [0,0,"No creatures yet. Choose repositories on GitHub."],
-    [1,0,"One creature is in your public garden. It joins the meadow at midnight UTC."],
-    [2,0,"Two creatures are in your public garden. They join the meadow at midnight UTC."],
-    [11,0,"11 creatures are in your public garden. They join the meadow at midnight UTC."],
-    [10,1,"10 creatures are in your public garden. They join the meadow at midnight UTC."],
+    [1,0,"One creature is in your public garden."],
+    [2,0,"Two creatures are in your public garden."],
+    [11,0,"11 creatures are in your public garden."],
+    [50,1,"50 creatures are in your public garden."],
   ] as const) {
     world.on("GET /v1/me",{body:{...inventory,gardenId:home.gardenId,mode:"open",inventory:Array.from({length:count+waiting},(_,i)=>({
       seed:(i+1).toString(16).padStart(64,"0"),state:i<count?"public":"waiting"
@@ -251,6 +252,8 @@ test("owner summary counts public creatures for zero, one, two and eleven select
     await page.goto("/owner");
     await expect(page.getByText(message,{exact:true})).toBeVisible();
     await expect(page.getByRole("link",{name:"Change repositories on GitHub"})).toHaveAttribute("href",inventory.settingsUrl);
+    await expect(page.locator(".owner-field world-portrait")).toHaveCount(count+waiting);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
     if(waiting) await expect(page.getByText(/Waiting for a slot/)).toBeVisible();
   }
 });

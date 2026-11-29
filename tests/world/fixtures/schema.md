@@ -2,6 +2,8 @@
 
 Migration 0003 adds personal installation bindings, single-use browser intents, webhook delivery receipts, per-owner authorization changes and an ordered inventory. Repository names, URLs, descriptions and raw timestamps stay out of D1. The creatures table contains the current public projection. The pairing schema remains for migration compatibility.
 
+Migration 0004 fills available meadow slots as creatures enter the public projection. It backfills missing residents into the active day without moving existing slots and applies the 50-slot cap to stored selections while the world is open. The midnight rollover still builds a fresh manifest.
+
 | Table | Columns and keys | Secondary indexes / purpose |
 |---|---|---|
 | `settings` | singleton `id PK`, `mode`, `manifest_day?`, `manifest_bucket_count?` | One transactional mode and rollover barrier |

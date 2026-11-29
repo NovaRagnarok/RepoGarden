@@ -45,3 +45,25 @@ details { margin: 1rem 0; }
 summary { color: #b9c7b5; }
 .banner { padding: .8rem 1rem; border-left: 3px solid #f0c482; background: #323528; }
 .inbox li { padding: .75rem 0; border-bottom: 1px solid #354d45; }
+.owner-field { max-width: none; aspect-ratio: auto; background: #385445; }
+.owner-field .landscape { position: absolute; inset: 0 0 auto; height: 8rem; }
+.owner-field ul {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 1.25rem .75rem;
+  list-style: none;
+  margin: 0;
+  padding: 3rem .75rem 1.25rem;
+}
+.owner-field li { min-width: 0; text-align: center; overflow-wrap: anywhere; }
+.owner-field world-portrait {
+  position: static;
+  width: 4.5rem;
+  margin: 0 auto .25rem;
+  transform: none;
+}
+.owner-field world-portrait::before { content: none; }
+.owner-field strong, .owner-field span { display: block; }
+.owner-field span { font-size: .82rem; }
+.owner-creature-control { overflow-wrap: anywhere; }

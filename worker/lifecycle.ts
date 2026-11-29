@@ -1,5 +1,5 @@
 import { Context, empty, fail, guard, json, now, type Owner } from "./context";
-import { projection, sync } from "./inventory";
+import { installationRepositories, projection, sync } from "./inventory";
 import { isRepoId } from "../src/world/snapshot";
 
 export async function webhook(c: Context, ctx: ExecutionContext) {
@@ -151,6 +151,16 @@ export async function manage(c: Context, owner: Owner) {
   const garden = owner.id,
     path = c.url.pathname,
     method = c.req.method;
+  if (method === "GET" && path === "/v1/me/repository-names") {
+    const origin = c.req.headers.get("Origin");
+    const site = c.req.headers.get("Sec-Fetch-Site");
+    if (
+      (origin !== null && origin !== c.url.origin) ||
+      (site !== null && site !== "same-origin")
+    )
+      fail("forbidden");
+    return repositoryNames(c, owner);
+  }
   if (method === "GET" && path === "/v1/me") {
     const inventory = await c
       .sql(
@@ -226,6 +236,42 @@ export async function manage(c: Context, owner: Owner) {
     return empty();
   }
 }
+
+async function repositoryNames(c: Context, owner: Owner) {
+  const headers = { "Cross-Origin-Resource-Policy": "same-origin" };
+  const unavailable = () => json({ available: false, names: [] }, 200, headers);
+  const installation = await c.sql(
+    "SELECT installation_id,generation FROM installations WHERE garden_id=? AND suspended=0",
+    owner.id,
+  ).first<{ installation_id: number; generation: number }>();
+  if (!installation) return unavailable();
+  let repos;
+  try {
+    repos = await installationRepositories(c, installation.installation_id, owner.github_id);
+  } catch {
+    return unavailable();
+  }
+  // The installation or session may have changed while GitHub was answering.
+  const { results } = await c.sql(
+    `SELECT r.repo_id,r.seed FROM tracked_repos r
+     JOIN installations i USING(garden_id)
+     JOIN credentials s USING(garden_id)
+     WHERE r.garden_id=? AND r.selected AND i.installation_id=? AND i.generation=?
+       AND i.suspended=0 AND s.kind='session' AND s.digest=? AND s.expires_at>?
+     ORDER BY r.ordinal,r.repo_id`,
+    owner.id,
+    installation.installation_id,
+    installation.generation,
+    owner.digest,
+    now(),
+  ).all<{ repo_id: number; seed: string }>();
+  const names = results.flatMap(({ repo_id, seed }) => {
+    const name = repos.get(repo_id)?.name;
+    return name ? [{ seed, name }] : [];
+  });
+  return json({ available: true, names }, 200, headers);
+}
+
 export async function poll(c: Context) {
   const due = await c
     .sql(

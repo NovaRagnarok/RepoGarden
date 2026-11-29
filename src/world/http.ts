@@ -19,6 +19,7 @@ const bool = (v: unknown): v is boolean => typeof v === "boolean";
 const yes = (v: unknown): v is true => v === true;
 const uint = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 export const WORLD_MODE_HEADER = "World-Mode";
+export const PUBLIC_GARDEN_CAP = 50;
 export const isWorldMode = (v: unknown) => v === "open" || v === "read_only" || v === "closed";
 export const isGardenId = (v: unknown): v is string => typeof v === "string" && v.length === 32 && !/[^0-9a-f]/.test(v);
 const day = (v: unknown): v is string => typeof v === "string" && v.length === 10 &&
@@ -39,11 +40,14 @@ export const routes = {
   "POST /auth/github/start": route(none, none), "GET /auth/github/callback": route(none, none),
   "GET /v1/me": route(none, shape({ gardenId: isGardenId, mode: isWorldMode, connected: bool, retrying: bool, settingsUrl: (v: unknown): v is string | null => v === null || typeof v === "string" && /^https:\/\/github\.com\/settings\/installations\/[1-9]\d*$/.test(v),
     inventory: list(shape({seed: isSeed, state: inventoryState})) })),
+  "GET /v1/me/repository-names": route(none, shape({
+    available: bool, names: list(shape({ seed: isSeed, name: token }))
+  })),
   "DELETE /v1/me/session": route(none, none),
   "DELETE /v1/me/installation": route(none, none),
   "PUT /v1/me/creatures/:s": route(hidden, none),
   "DELETE /v1/me/garden": route(none, none),
-  "GET /v1/gardens/:G": route(none, shape({ gardenId: isGardenId, creatures: list(shape({ seed: isSeed, mood: isMood, name: (v: unknown): v is string | null => v === null || token(v) }), 10) })),
+  "GET /v1/gardens/:G": route(none, shape({ gardenId: isGardenId, creatures: list(shape({ seed: isSeed, mood: isMood, name: (v: unknown): v is string | null => v === null || token(v) }), PUBLIC_GARDEN_CAP) })),
   "GET /v1/gardens/:G/links/:s": route(none, none), "GET /v1/meadow": route(none, manifest),
   "POST /v1/waves": route(shape({ fromSeed: isSeed, toGardenId: isGardenId, toSeed: isSeed, day }), shape({ waveId: isRepoId, day })),
   "GET /v1/me/inbox": route(none, shape({ items: list(shape({ waveId: isRepoId, day, fromGardenId: isGardenId, fromSeed: isSeed, toSeed: isSeed }), 20), nextBefore: cursor })),

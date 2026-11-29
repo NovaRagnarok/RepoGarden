@@ -43,6 +43,7 @@ export async function fixture(
   beforeUpgrade?: (
     db: Awaited<ReturnType<Miniflare["getD1Database"]>>,
   ) => Promise<void>,
+  upgradeAt = "0003",
 ) {
   const result = await bundle;
   const provider = fakeGitHub();
@@ -100,7 +101,7 @@ export async function fixture(
   for (const file of (await readdir("worker/migrations"))
     .filter((f) => f.endsWith(".sql"))
     .sort()) {
-    if (file.startsWith("0003")) await beforeUpgrade?.(db);
+    if (file.startsWith(upgradeAt)) await beforeUpgrade?.(db);
     await db.batch(
       split(await readFile("worker/migrations/" + file, "utf8")).map((s) =>
         db.prepare(s),
