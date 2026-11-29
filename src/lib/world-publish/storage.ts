@@ -77,10 +77,14 @@ export function verifyBackupDacl(saved: Buffer, user: WindowsIdentity) {
       throw new BackupPermissionError(invalid);
     if (type === "D" || type === "OD") continue;
     if (type !== "A" && type !== "OA") throw new BackupPermissionError(invalid);
-    const currentUser = sid === user.sid ||
+    const trustee = sid === "SY" ? "S-1-5-18" : sid === "BA" ? "S-1-5-32-544" : sid;
+    const currentUser = trustee === user.sid ||
       (user.local && sid === "LA" && /^S-1-5-21-\d+-\d+-\d+-500$/.test(user.sid)) ||
       (user.local && sid === "LG" && user.sid.endsWith("-501"));
     if (!currentUser) {
+      // Like OpenSSH for Windows, trust LocalSystem and the local Administrators
+      // group: they already have privileged paths to access files on this machine.
+      if (trustee === "S-1-5-18" || trustee === "S-1-5-32-544") continue;
       if (!/^(?:[A-Z]{2}|S-\d+(?:-\d+)+)$/.test(sid)) throw new BackupPermissionError(invalid);
       throw new BackupPermissionError(`This backup file grants access to other accounts (${sid}).`);
     }

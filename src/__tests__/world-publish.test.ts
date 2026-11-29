@@ -205,8 +205,16 @@ test("world-identity-v1 preserves both local frames across worktrees, gardens, h
     const restarted = new Publication(service.origin, cred);
     await restarted.fetch();
     assert.notEqual((await restarted.preview(a)).seed, first.seed);
-    assert.equal(restore(restarted.dir, copy, false), false);
-    assert.equal(restore(restarted.dir, copy, true), true);
+    try {
+      assert.equal(restore(restarted.dir, copy, false), false);
+      assert.equal(restore(restarted.dir, copy, true), true);
+    } catch (error) {
+      if (process.platform !== "win32") throw error;
+      const aclFile = join(second, "restore-diagnostic.acl");
+      execFileSync("icacls.exe", [copy, "/save", aclFile], { stdio: "ignore", timeout: 30000 });
+      const sddl = readFileSync(aclFile, "utf16le").split(/\r?\n/)[1];
+      throw new Error(`Private backup restore failed with DACL ${sddl}`, { cause: error });
+    }
     if (process.platform === "win32") {
       // Widen only a disposable fixture containing dummy bytes.
       const shared = join(TEST_HOME, "shared-backup");
@@ -245,11 +253,16 @@ test("world-mood-window freezes at Monday UTC with a one-day delay and respects 
   assert.equal(await weeklyMood(dir, seed, scan.project!.key, "missing", now), initial);
 });
 
-test("Windows backup restore requires a protected DACL with only explicit user grants", () => {
+test("Windows backup restore requires a protected DACL with a user grant and permits SYSTEM and Administrators", () => {
   const user = "S-1-5-21-123-456-789-1001";
   const check = (dacl: string) => verifyBackupDacl(Buffer.from("\ufeffbackup\r\n" + dacl + "\r\n", "utf16le"), { sid: user, local: true });
   const allow = "(A;;FA;;;" + user + ")";
   check("D:PAI(D;;FW;;;WD)" + allow);
+  const privileged = "(A;;FA;;;SY)(A;;FA;;;BA)";
+  check("D:P" + allow + privileged);
+  check("D:P" + allow + "(A;;FA;;;S-1-5-18)(A;;FA;;;S-1-5-32-544)");
+  assert.throws(() => check("D:P" + privileged), /verify/);
+  assert.throws(() => check("D:P" + allow + "(A;;FR;;;AU)"), /other accounts \(AU\)/);
   assert.throws(() => check("D:P" + allow + "(A;;FR;;;WD)"), /other accounts/);
   for (const dacl of ["D:AI" + allow, "D:P" + allow + "(D;ID;FW;;;WD)", "D:P(D;;FW;;;WD)", "D:P" + allow + "garbage", "D:NO_ACCESS_CONTROL"]) {
     assert.throws(() => check(dacl), /verify/);
