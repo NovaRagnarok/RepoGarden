@@ -3,7 +3,7 @@
 // same fake name across sessions because the PRNG seed comes from a stable
 // hash of the id.
 
-import { hashString, mulberry32 } from "@/lib/sprite";
+import { hashString, mulberry32 } from "./sprite";
 
 // Wordlists picked for RepoGarden's voice — calm-pretty mixed with the
 // cute/small register. Adjective + noun combos should read like quiet little
