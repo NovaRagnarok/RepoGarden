@@ -33,6 +33,7 @@ The website connects selected personal GitHub repositories to the existing garde
   - **Privacy:** the private repository's name, numeric ID and installation ID appeared in no public response. Stored state kept no repository name; it holds only the numeric repository and installation IDs, slot order and mood.
   - **Webhooks:** signed deliveries were verified through the proxy, and forged or unsigned ones were refused.
   - **Removal:** hide, GitHub deselection by webhook, disconnect (old link 404), and reconnect with the same creature identity all worked, and the state survived a restart.
+- The website wears the owner-picked "Daylight diorama" style (#120, #121), live and verified on 2026-11-29. On every page a sunlit pixel landscape fills the width, with cream plates, Pixelify Sans headings and Atkinson Hyperlegible Next text and numbers, served from the site itself under OFL. The page opts out of forced dark recolouring. A fresh looks critic compared the build with the approved frames at 1280 and 360 px and passed all four.
 - No level-up run is active. The npm prerelease is no longer needed for the shared garden.
 
 ## Single next action
