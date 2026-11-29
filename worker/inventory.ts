@@ -1,6 +1,6 @@
 import { githubSeed } from "../src/world/seed";
 import { isRepoId } from "../src/world/snapshot";
-import { Context, fail, guard, now, token } from "./context";
+import { collision, Context, fail, guard, now, token } from "./context";
 import {
   installationToken,
   pages,
@@ -62,19 +62,35 @@ async function inventory(c: Context, id: number, owner: number) {
   return [...repos.values()].sort((a, b) => b.pushed - a.pushed || a.id - b.id);
 }
 
-export async function sync(c: Context, garden: string) {
+export async function sync(
+  c: Context,
+  target: string | number,
+  includeSuspended = false,
+): Promise<boolean> {
   const lease = token();
+  const eligibility =
+    typeof target === "string"
+      ? "garden_id=? AND (failures=0 OR due_at<=?)"
+      : "installation_id=? AND due_at<=?" +
+        (includeSuspended ? "" : " AND suspended<>1");
   const binding = await c
     .sql(
-      `UPDATE installations SET lease=?, lease_until=? WHERE garden_id=?
-    AND lease_until<=? RETURNING installation_id,generation,failures`,
+      `UPDATE installations SET lease=?, lease_until=? WHERE ${eligibility}
+      AND lease_until<=? RETURNING garden_id,installation_id,generation,failures`,
       lease,
       now() + 120,
-      garden,
+      target,
+      now(),
       now(),
     )
-    .first<{ installation_id: number; generation: number; failures: number }>();
+    .first<{
+      garden_id: string;
+      installation_id: number;
+      generation: number;
+      failures: number;
+    }>();
   if (!binding) return false;
+  const garden = binding.garden_id;
   const current = guard(
     c,
     "EXISTS(SELECT 1 FROM installations WHERE garden_id=? AND lease=? AND generation=?)",
@@ -133,37 +149,54 @@ export async function sync(c: Context, garden: string) {
     ]);
     return true;
   } catch (error) {
+    let retryAt = 0;
     if (error instanceof InactiveInstallation) {
       await c.env.DB.batch([
         current,
         c.sql("DELETE FROM creatures WHERE garden_id=?", garden),
         error.suspended
           ? c.sql(
-              "UPDATE installations SET suspended=1,lease=NULL,lease_until=0,due_at=? WHERE garden_id=?",
+              "UPDATE installations SET suspended=1,failures=0,lease=NULL,lease_until=0,due_at=? WHERE garden_id=?",
               now() + 14400,
               garden,
             )
           : c.sql("DELETE FROM installations WHERE garden_id=?", garden),
       ]).catch(() => {});
-      return false;
+    } else if (!collision(error)) {
+      retryAt = Math.max(
+        now() + Math.min(14400, 300 * 2 ** Math.min(6, binding.failures)),
+        error instanceof UpstreamError ? error.retryAt : 0,
+      );
+      await c.env.DB.batch([
+        current,
+        c.sql(
+          "UPDATE tracked_repos SET mood='unknown' WHERE garden_id=?",
+          garden,
+        ),
+        c.sql("UPDATE creatures SET mood='unknown' WHERE garden_id=?", garden),
+        c.sql(
+          "UPDATE installations SET failures=failures+1,lease=NULL,lease_until=0,due_at=? WHERE garden_id=?",
+          retryAt,
+          garden,
+        ),
+      ]).catch(() => {});
     }
-    const due = Math.max(
-      now() + Math.min(14400, 300 * 2 ** Math.min(6, binding.failures)),
-      error instanceof UpstreamError ? error.retryAt : 0,
-    );
-    await c.env.DB.batch([
-      current,
-      c.sql(
-        "UPDATE tracked_repos SET mood='unknown' WHERE garden_id=?",
+
+    // A webhook may invalidate the result while keeping the lease so no
+    // second request starts upstream. Release only our lease and pick up
+    // the pending reconciliation if it is still due.
+    const released = await c
+      .sql(
+        `UPDATE installations SET lease=NULL,lease_until=0,
+        due_at=max(due_at,?),failures=failures+?
+        WHERE garden_id=? AND lease=? AND generation<>?`,
+        retryAt,
+        Number(retryAt > now()),
         garden,
-      ),
-      c.sql("UPDATE creatures SET mood='unknown' WHERE garden_id=?", garden),
-      c.sql(
-        "UPDATE installations SET failures=failures+1,lease=NULL,lease_until=0,due_at=? WHERE garden_id=?",
-        due,
-        garden,
-      ),
-    ]).catch(() => {});
-    return false;
+        lease,
+        binding.generation,
+      )
+      .run();
+    return released.meta.changes ? sync(c, binding.installation_id) : false;
   }
 }

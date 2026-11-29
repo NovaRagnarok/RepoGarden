@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
+import { setTimeout } from "node:timers/promises";
 import { fixture, first, origin, error } from "./harness";
 import { repo, installation } from "../../tests/world/github-fixture";
 import { bindings } from "../../tests/world/github-fixture";
@@ -45,6 +46,202 @@ async function hook(
         .digest("hex"),
   });
 }
+
+async function waitForSync(f: Fixture) {
+  for (let attempt = 0; attempt < 250; attempt++) {
+    if (
+      await f.db
+        .prepare(
+          "SELECT 1 FROM installations WHERE installation_id=117 AND lease IS NULL AND due_at>?",
+        )
+        .bind(f.clock.ms / 1000)
+        .first()
+    )
+      return;
+    await setTimeout(20);
+  }
+  assert.fail("Installation sync did not finish");
+}
+
+test(
+  "signed additions import publicly without a poll and duplicate deliveries share one sync",
+  { timeout: 15000 },
+  async (t) => {
+    const f = await fixture(t);
+    await admitted(f);
+    const provider = f.stub.stub;
+    provider.repositories = () => [];
+    const login = await f.login();
+    const me = await (
+      await f.request("/v1/me", "GET", undefined, {
+        Cookie: cookies(login.response),
+      })
+    ).json();
+    const roster = async () =>
+      (await f.request("/v1/gardens/" + me.gardenId)).json();
+    assert.deepEqual((await roster()).creatures, []);
+
+    const entered = Promise.withResolvers<void>(),
+      release = Promise.withResolvers<void>();
+    let listings = 0;
+    provider.beforePage = async () => {
+      listings++;
+      entered.resolve();
+      await release.promise;
+    };
+    const added = repo(17);
+    provider.repositories = () => [added];
+    const selection = {
+      installation: { id: 117 },
+      action: "added",
+      repositories_added: [added],
+    };
+    const delivery = randomUUID();
+    try {
+      assert.equal(
+        (await hook(f, "installation_repositories", selection, delivery))
+          .status,
+        204,
+      );
+      await entered.promise;
+      assert.equal(
+        (await hook(f, "installation_repositories", selection, delivery))
+          .status,
+        204,
+      );
+      assert.deepEqual((await roster()).creatures, []);
+    } finally {
+      release.resolve();
+    }
+    await waitForSync(f);
+    assert.deepEqual(
+      (await roster()).creatures.map((r) => r.name),
+      ["sprout"],
+    );
+    assert.equal(listings, 1);
+  },
+);
+
+test(
+  "removal wins over a kicked sync and reconciliation waits for its lease",
+  { timeout: 15000 },
+  async (t) => {
+    const f = await fixture(t);
+    await admitted(f);
+    const login = await f.login();
+    const me = await (
+      await f.request("/v1/me", "GET", undefined, {
+        Cookie: cookies(login.response),
+      })
+    ).json();
+    const roster = async () =>
+      (await f.request("/v1/gardens/" + me.gardenId)).json();
+    assert.equal((await roster()).creatures.length, 1);
+
+    const firstPage = Promise.withResolvers<void>(),
+      releaseFirst = Promise.withResolvers<void>();
+    const secondPage = Promise.withResolvers<void>(),
+      releaseSecond = Promise.withResolvers<void>();
+    const provider = f.stub.stub;
+    let listings = 0;
+    const added = repo(17, 21, true);
+    provider.repositories = () => [repo(17), added];
+    provider.beforePage = async () => {
+      if (++listings === 1) {
+        firstPage.resolve();
+        await releaseFirst.promise;
+      } else {
+        secondPage.resolve();
+        await releaseSecond.promise;
+      }
+    };
+    try {
+      assert.equal(
+        (
+          await hook(f, "installation_repositories", {
+            installation: { id: 117 },
+            action: "added",
+            repositories_added: [added],
+          })
+        ).status,
+        204,
+      );
+      await firstPage.promise;
+      const lease = () =>
+        f.db.prepare("SELECT lease FROM installations").first("lease");
+      const originalLease = await lease();
+      provider.repositories = () => [added];
+      assert.equal(
+        (
+          await hook(f, "installation_repositories", {
+            installation: { id: 117 },
+            action: "removed",
+            repositories_removed: [{ id: 17 }],
+          })
+        ).status,
+        204,
+      );
+      assert.equal(await lease(), originalLease);
+      assert.deepEqual((await roster()).creatures, []);
+      releaseFirst.resolve();
+      await secondPage.promise;
+      assert.deepEqual((await roster()).creatures, []);
+    } finally {
+      releaseFirst.resolve();
+      releaseSecond.resolve();
+    }
+    await waitForSync(f);
+    assert.deepEqual(
+      (await roster()).creatures.map((r) => r.name),
+      [null],
+    );
+    assert.equal(listings, 2);
+  },
+);
+
+test("webhook kicks honor Retry-After and resume when due", async (t) => {
+  const f = await fixture(t);
+  await admitted(f);
+  await f.login();
+  const provider = f.stub.stub;
+  let listings = 0;
+  provider.beforePage = async () => {
+    listings++;
+  };
+  provider.failPage = 1;
+  const settingsChanged = (action: string) =>
+    hook(f, "installation", { installation: { id: 117 }, action });
+  assert.equal((await settingsChanged("created")).status, 204);
+  await waitForSync(f);
+  const due = () =>
+    f.db.prepare("SELECT due_at FROM installations").first("due_at");
+  const retryAt = f.clock.ms / 1000 + 3600;
+  assert.equal(await due(), retryAt);
+
+  provider.failPage = 0;
+  assert.equal((await settingsChanged("new_permissions_accepted")).status, 204);
+  assert.equal(await due(), retryAt);
+  assert.equal(listings, 1);
+  f.clock.ms += 3600000;
+  assert.equal((await settingsChanged("new_permissions_accepted")).status, 204);
+  await waitForSync(f);
+  assert.equal(listings, 2);
+
+  const madePrivate = repo(17, 17, true);
+  provider.repositories = () => [madePrivate];
+  assert.equal(
+    (
+      await hook(f, "repository", {
+        installation: { id: 117 },
+        action: "privatized",
+        repository: madePrivate,
+      })
+    ).status,
+    204,
+  );
+  await waitForSync(f);
+  assert.equal(listings, 3);
+});
 
 test("existing personal installation imports into the invited garden; disconnect and reconnect use the same URL", async (t) => {
   const garden = "1".padStart(32, "0"),
@@ -267,6 +464,7 @@ test("paged queue survives pushes, failures and restart; hide promotes immediate
     repositories_removed: [{ id: 11 }],
   };
   const id = randomUUID();
+  repos = repos.filter((r) => r.id !== 11);
   try {
     assert.equal(
       (await hook(f, "installation_repositories", payload, id)).status,
@@ -277,7 +475,6 @@ test("paged queue survives pushes, failures and restart; hide promotes immediate
   }
   await pending;
   assert.equal((await me()).inventory.length, 11);
-  repos = repos.filter((r) => r.id !== 11);
   await hook(f, "installation_repositories", payload, id);
   await f.refresh();
   await f.rollback();
@@ -383,7 +580,7 @@ for (const action of [
           action: "unsuspend",
           installation: { id: 117 },
         });
-        await f.refresh();
+        await waitForSync(f);
         assert.equal(
           (await (await f.request("/v1/gardens/" + me.gardenId)).json())
             .creatures.length,
@@ -509,7 +706,8 @@ test("complete poll restores reselected repositories after a missed addition and
   const f = await fixture(t);
   await admitted(f);
   const selected = [repo(17, 21, true), repo(17, 22, true)];
-  f.stub.stub.repositories = () => selected;
+  let upstream = selected;
+  f.stub.stub.repositories = () => upstream;
   const headers = {
     Cookie: cookies((await f.login()).response),
     Origin: origin,
@@ -529,13 +727,16 @@ test("complete poll restores reselected repositories after a missed addition and
     ).status,
     204,
   );
+  upstream = [];
   await hook(f, "installation_repositories", {
     installation: { id: 117 },
     action: "removed",
     repositories_removed: selected,
   });
+  await waitForSync(f);
   assert.deepEqual(await read(), []);
   // The owner selected both again before polling. GitHub's addition delivery was missed.
+  upstream = selected;
   await f.refresh();
   assert.deepEqual(await read(), [visible, { ...hidden, state: "hidden" }]);
 });

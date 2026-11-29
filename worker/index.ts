@@ -66,7 +66,7 @@ async function admin(c: Context) {
   }
   fail("not_found");
 }
-async function route(c: Context) {
+async function route(c: Context, ctx: ExecutionContext) {
   const origin = c.req.headers.get("Origin");
   if (c.req.method !== "GET" && origin !== null && origin !== c.url.origin)
     fail("forbidden");
@@ -74,7 +74,7 @@ async function route(c: Context) {
     method = c.req.method;
   if (path === "/v1/admin/mode") return admin(c);
   const day = await rollover(c);
-  if (method === "POST" && path === "/webhooks/github") return webhook(c);
+  if (method === "POST" && path === "/webhooks/github") return webhook(c, ctx);
   if (path.startsWith("/v1/admin/")) return admin(c);
   const session = await auth(c);
   if (session) return session;
@@ -186,11 +186,11 @@ function asset(c: Context, path: string) {
   return c.env.ASSETS.fetch(new Request(url));
 }
 export default {
-  async fetch(request: Request, env: Env) {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
     const c = new Context(request, env);
     let response: Response;
     try {
-      response = await route(c);
+      response = await route(c, ctx);
     } catch (e) {
       const code = e instanceof ContractError ? e.code : "internal_error";
       response = json(
