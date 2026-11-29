@@ -56,6 +56,10 @@ The website connects selected personal GitHub repositories to the existing garde
   what RepoGarden reads before sign-in. Garden pages show "<name>'s garden".
   README banners show the garden's name and the site address. The GitHub
   README links to the meadow.
+- A copy pass (#133) and a layout pass (#132) are live, verified on 2026-11-29.
+  Public text on the website, README, GitHub Pages and terminal setup follows
+  the copy-voice rules and matches the code. Plates, roster and banner spacing
+  line up with the Daylight frames.
 - Known limit: the Cloudflare zone rewrites the banner's `no-cache` to a
   four-hour browser cache, so a README can show a hidden creature for up to four
   hours. The edge still revalidates with the origin.
