@@ -581,3 +581,11 @@ The release rehearsal uses the built Worker and browser assets, migrated disposa
 For rollback, rebuild the previous complete browser and service candidate at `693eb78` and switch both while the same D1 database stays closed. The compatible schema remains in place. Keep this baseline available in CI history and advance it deliberately when the beta has a newer reviewed recovery point.
 
 Admission starts with two consenting owners. The local capacity rehearsal uses 50 full gardens, 500 creatures and 1,000 waves. Review hosted usage before expanding beyond the measured population. Release actions and measurement details live in the repository’s `worker/RUNBOOK.md`.
+
+## 2026-11-29 — Self-host the shared garden
+
+Nova chose the existing Linux deployment model for the invite beta. nginx
+forwards the Cloudflare-proxied public origin to a loopback process managed by
+pm2. Miniflare runs the same workerd bundle used in local testing and persists
+D1 in SQLite. This keeps the Worker, its access controls and its migrations
+unchanged across rehearsal and release.

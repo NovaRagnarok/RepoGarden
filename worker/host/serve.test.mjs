@@ -1,0 +1,88 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { serve } from "./serve.mjs";
+
+test("host serves the migrated Worker, its assets and its midnight handler", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "world-host-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const env = {
+    ...process.env,
+    HOME: dir,
+    USERPROFILE: dir,
+    WRANGLER_SEND_METRICS: "false",
+    PORT: "0",
+    WORLD_STATE_DIR: dir,
+    GITHUB_CLIENT_ID: "fixture",
+    GITHUB_CLIENT_SECRET: "fixture",
+    PROOF_SECRET: "fixture",
+    OPERATOR_TOKEN: "fixture-operator",
+  };
+  execFileSync(
+    process.execPath,
+    [
+      "node_modules/wrangler/bin/wrangler.js",
+      "d1",
+      "migrations",
+      "apply",
+      "DB",
+      "--local",
+      "--config",
+      "worker/wrangler.jsonc",
+      "--persist-to",
+      dir,
+    ],
+    { env },
+  );
+  const host = await serve(env);
+  try {
+    const path = (await readdir(dir, { recursive: true })).find((p) => p.endsWith(".sqlite"));
+    const db = new DatabaseSync(join(dir, path), { readOnly: true });
+    t.after(() => db.close());
+    const day = () => db.prepare("SELECT manifest_day FROM settings").get().manifest_day;
+    assert.equal(day(), null);
+    await host.scheduled();
+    assert.equal(day(), new Date().toISOString().slice(0, 10));
+
+    const call = (path, options) => fetch("http://127.0.0.1:" + host.port + path, options);
+    const asset = "/assets/" + (await readdir(".world/web/assets")).find((p) => p.endsWith(".css"));
+    const closed = await call("/v1/meadow");
+    assert.equal(closed.status, 503);
+    assert.equal(closed.headers.get("World-Mode"), "closed");
+    assert.equal((await call(asset)).status, 503);
+    const open = await call("/v1/admin/mode", {
+      method: "PUT",
+      headers: {
+        authorization: "Bearer fixture-operator",
+        origin: "https://repogarden.clevercat.app",
+      },
+      body: JSON.stringify({ mode: "open" }),
+    });
+    assert.equal(open.status, 200);
+    assert.equal((await call("/v1/meadow")).status, 200);
+    const css = await call(asset);
+    assert.equal(css.status, 200);
+    assert.match(css.headers.get("content-type"), /text\/css/);
+    const auth = await call("/auth/github/start", {
+      redirect: "manual",
+      headers: { "CF-Connecting-IP": "192.0.2.3" },
+    });
+    assert.equal(auth.status, 302);
+    assert.equal(
+      new URL(auth.headers.get("location")).searchParams.get("redirect_uri"),
+      "https://repogarden.clevercat.app/auth/github/callback",
+    );
+    assert.match(auth.headers.get("set-cookie"), /Secure/);
+    assert.equal(
+      db.prepare("SELECT subject_digest FROM limits WHERE action='auth'").get().subject_digest,
+      createHash("sha256").update("192.0.2.3").digest("base64url"),
+    );
+  } finally {
+    await host.close();
+  }
+});

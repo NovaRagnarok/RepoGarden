@@ -26,12 +26,34 @@ import {
   parseWindowsIdentity,
   secret,
   select,
+  serviceOrigin,
 } from "../lib/world-publish/storage";
 import { moodWindow, weeklyMood, windowMood } from "../lib/world-publish/mood";
 import { inspectRepoPreskeletonAsync } from "../lib/scanner";
 import { generateCreatureFrames } from "../lib/sprite";
 import { worldPortrait } from "../world/identity";
 import { fixture, worldService } from "./helpers/world-service";
+
+test("the public beta is the default only when world.json is absent", () => {
+  const dir = join(TEST_HOME, ".repogarden");
+  mkdirSync(dir, { recursive: true });
+  const config = join(dir, "world.json");
+  const override = process.env.REPOGARDEN_WORLD_TEST_ORIGIN;
+  delete process.env.REPOGARDEN_WORLD_TEST_ORIGIN;
+  try {
+    assert.equal(serviceOrigin(), "https://repogarden.clevercat.app");
+    writeFileSync(config, JSON.stringify({ origin: "https://custom.invalid" }));
+    assert.equal(serviceOrigin(), "https://custom.invalid");
+    writeFileSync(config, "{");
+    assert.equal(serviceOrigin(), undefined);
+    process.env.REPOGARDEN_WORLD_TEST_ORIGIN = "http://127.0.0.1:1234";
+    assert.equal(serviceOrigin(), process.env.REPOGARDEN_WORLD_TEST_ORIGIN);
+  } finally {
+    rmSync(config, { force: true });
+    if (override === undefined) delete process.env.REPOGARDEN_WORLD_TEST_ORIGIN;
+    else process.env.REPOGARDEN_WORLD_TEST_ORIGIN = override;
+  }
+});
 
 const repo = (name: string) => {
   const path = join(TEST_HOME, name);

@@ -4,6 +4,12 @@ All notable changes to RepoGarden land here. Format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.10.0-beta.0]
+
+### Added
+
+- Invited owners can pair the CLI with the shared garden, preview which creatures to publish, and withdraw them later. Opening and scanning a local habitat still works offline.
+
 ### Fixed
 
 - Safe Markdown note bodies are recovered when a per-repository note index is
