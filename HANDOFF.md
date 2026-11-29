@@ -24,11 +24,12 @@ move and lets the user switch which checkout to open or copy.
 - npm `latest` is still the 0.9.4 published on 2026-06-10, which predates
   M1–M3 and project grouping. Publishing a new version is a release-owner
   decision.
-- Shared garden M1 defines the portable v1 contract, fixtures, browser and Worker build entries. The local habitat remains the default.
+- The invite beta passed local integration against migrated D1. Two real browser sessions exchanged waves, both clients observed closure, and withdrawal and revocation survived a Worker and asset rollback. The packed CLI passed its offline, pairing, exact-byte publication and withdrawal checks.
+- The local rehearsal covered 50 gardens, 500 creatures and 1,000 prior-day waves. The [operations runbook](worker/RUNBOOK.md#rollover-measurement) records timings and hosted capacity checks.
 
 ## Single next action
 
-After M1 merges, start the Worker, browser meadow and terminal publishing lanes against the v1 fixtures in `tests/world/fixtures/`.
+After integration merges, the release owner follows the [invite beta release checklist](worker/RUNBOOK.md#owner-release-checklist) to configure the service, run the removal drill and publish the approved npm beta.
 
 ## Definition of ON
 

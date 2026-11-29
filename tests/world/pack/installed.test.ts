@@ -1,5 +1,5 @@
 import { TEST_HOME } from "../../../src/__tests__/helpers/test-env";
-import { worldService } from "../../../src/__tests__/helpers/world-service";
+import { localWorld } from "../integration/local-world";
 import { active, gardenDir, originDir, save, select } from "../../../src/lib/world-publish/storage";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -82,7 +82,7 @@ test("installed CLI at 80×24 pairs, publishes displayed bytes and withdraws", a
   const tarball = process.env.WORLD_TEST_TARBALL;
   assert.ok(tarball);
   const bin = install(tarball);
-  const service = await worldService();
+  const service = await localWorld();
   t.after(service.close);
   const state = join(TEST_HOME, ".repogarden"),
     root = join(TEST_HOME, "repos"),
@@ -189,10 +189,19 @@ return connect.apply(this,args);
     ui.stop();
   }
   assert.equal(count(), 0);
-  assert.equal(service.state.requests.length, 0);
+  assert.deepEqual(service.writes, []);
   rmSync(originDir(service.origin), { recursive: true, force: true });
   const ui = await launch(false);
-  await ui.press("a", "/pair/pair1");
+  await service.mode("open");
+  await ui.press("a", "/pair/");
+  const db = await service.db();
+  const pairing = await db.prepare("SELECT id FROM pairings").first<string>("id");
+  assert.ok(pairing);
+  const owner = await service.login(17, pairing);
+  const approval = await service.request("/v1/pairings/" + pairing + "/approve", {
+    method: "POST", headers: owner.headers, body: "{}"
+  });
+  assert.equal(approval.status, 200);
   await ui.press("r", "Fetch my garden");
   assert.ok(active(service.origin));
   await ui.press("f", "Exact outgoing JSON");
@@ -207,15 +216,22 @@ return connect.apply(this,args);
   assert.ok(seed, ui.output());
   await ui.press("p", "Garden updated");
   assert.equal(
-    service.state.requests.at(-1)?.body,
+    service.writes.at(-1),
     JSON.stringify({ schemaVersion: 1, creatures: [{ seed, mood: "unknown" }] }),
   );
-  service.state.mode = "read_only";
+  const publicRoster = async () => {
+    const res = await service.request("/v1/gardens/" + owner.id);
+    assert.equal(res.status, 200);
+    return (await res.json()).creatures;
+  };
+  assert.deepEqual(await publicRoster(), [{ seed, mood: "unknown", linked: false }]);
+  await service.mode("read_only");
   await ui.press("f", "Fetched. Review this new draft.");
   assert.ok(ui.output().includes("last reported read only"));
   await ui.press("x", '{"schemaVersion":1,"creatures":[]}');
   await ui.press("p", "Garden updated");
-  assert.deepEqual(service.state.snapshot.creatures, []);
+  assert.deepEqual(await publicRoster(), []);
+  assert.equal(await db.prepare("SELECT count(*) n FROM creatures").first("n"), 0);
   assert.equal(tree(), before);
   ui.stop();
 });
