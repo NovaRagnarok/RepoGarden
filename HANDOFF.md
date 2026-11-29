@@ -27,7 +27,7 @@ The website connects selected personal GitHub repositories to the existing garde
   M1–M3 and project grouping. Publishing a new version is a release-owner
   decision.
 - The GitHub App replaces Workbench publication. Migration 0003 retains garden URLs, admission and moderation.
-- The shared garden is live at https://repogarden.clevercat.app, running #114, with one invited owner and the world mode open. On 2026-11-29 the hosted drill passed:
+- The shared garden is live at https://repogarden.clevercat.app with the world mode open. On 2026-11-29 the hosted drill passed:
   - **Sign-in:** an existing personal installation filled the original garden URL.
   - **Signed-out view:** the public repository showed its name and link; the private one had a generated name and no link.
   - **Privacy:** the private repository's name, numeric ID and installation ID appeared in no public response. Stored state kept no repository name; it holds only the numeric repository and installation IDs, slot order and mood.
@@ -39,12 +39,27 @@ The website connects selected personal GitHub repositories to the existing garde
   dewdrop slimes, bloom folk) and 384 designs, chosen from each public seed and
   drawn at 32x32. Resting creatures scatter across the meadow without overlapping.
   The terminal keeps its local invaders. No level-up run is active.
+- Sign-up is open to any personal GitHub account (#127), live and verified on
+  2026-11-29. Invites no longer gate anything. A total-gardens cap (50 by
+  default, operator `garden-cap` API) and the world mode switch are the brake.
+  An operator account block hides that garden and disconnects it; the owner can
+  still sign in to withdraw. The live cap reads back 50.
+- Owners can show their garden in a GitHub README (#126), live and verified on
+  2026-11-29. `/g/<garden-id>/banner.png` is a 640x96 PNG with up to eight
+  public creatures at 2x. It links to the garden and carries no repository names.
+  Hidden, missing, withdrawn, suspended and blocked gardens all get the same
+  neutral image. `/owner` shows the Markdown with a copy button. GitHub's image
+  proxy serves the same bytes.
+- Known limit: the Cloudflare zone rewrites the banner's `no-cache` to a
+  four-hour browser cache, so a README can show a hidden creature for up to four
+  hours. The edge still revalidates with the origin.
 - The npm prerelease is no longer needed for the shared garden.
 
 ## Single next action
 
-The hosted beta awaits a second consenting demo owner, invited through the
-operator API.
+Put the garden banner on a GitHub profile or repository README, then watch for
+the first outside garden. Review host memory, disk growth and midnight
+rollover time before raising the cap above 50.
 
 ## Definition of ON
 
@@ -62,7 +77,7 @@ for a fresh install, with providers off and no changes to scanned repositories.
 
 ## Blockers or waiting conditions
 
-- Widening the invite beta waits on the owner naming a second demo owner. Organization repositories are out of scope until a recorded decision.
+- Organization repositories are out of scope until a recorded decision.
 - Round two (#116, #117) is live and verified on the hosted site on 2026-11-29:
   - GitHub selection changes import immediately.
   - The owner sees every selected creature in one private scene, with live repository names.
