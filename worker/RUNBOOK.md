@@ -109,3 +109,72 @@ An owner can make 10 additive publish changes in a UTC hour and wave to 20
 other gardens per UTC day. An identical snapshot and a withdrawal spend no
 publish quota. Before increasing admissions, measure the midnight rollover at
 the proposed roster size against the beta Worker's query and CPU budgets.
+
+## Owner release checklist
+
+1. Select the beta Cloudflare account. In Workers & Pages reserve the Worker
+   name `repogarden-world` and record its assigned HTTPS workers.dev origin.
+   Create D1 `repogarden-world-beta` and replace the top-level placeholder
+   `database_id` in `worker/wrangler.jsonc` with its assigned UUID. Verify
+   the `DB` binding and midnight UTC trigger on the release branch.
+2. Register a dedicated GitHub OAuth App named `RepoGarden Shared Garden Beta`.
+   Set its homepage to `<beta-https-origin>` and its callback to
+   `<beta-https-origin>/auth/github/callback`. Leave device flow disabled.
+   Set `GITHUB_CLIENT_ID` for the Worker. Use the Cloudflare secret controls
+   for `GITHUB_CLIENT_SECRET`, `PROOF_SECRET`, and `OPERATOR_TOKEN`.
+   Generate independent random values for the latter two.
+3. In Workers Builds connect the reviewed repository and beta branch. Use the
+   repository root, Node 24 and pnpm 10.32.1. Build with `pnpm world:build`
+   and deploy with `pnpm world:deploy`. Scope the deploy credential to this
+   Worker and database. Migration 0001 starts closed. Confirm the public meadow
+   returns HTTP 503 with `World-Mode: closed` and the owner entry opens.
+4. Using a consenting drill owner, open briefly with only that numeric GitHub
+   ID invited. Pair, publish, pause, withdraw, then revoke. Close again and
+   check the old meadow, garden, asset and link URLs. Use the rollback drill
+   above with a reviewed compatible version. For a first deployment with no
+   previous compatible live version, keep the service closed during forward
+   repair. Verify the deleted seed and revoked session stay
+   absent, then explicitly reopen and admit the two consenting demo owners.
+   For remote operator actions, send `Authorization: Bearer <operator-token>`
+   to the verified HTTPS origin. Use `PUT /v1/admin/mode` with the JSON body
+   `{"mode":"closed"}`, `{"mode":"read_only"}` or `{"mode":"open"}`. Use
+   `PUT /v1/admin/invites/<numeric-github-id>` to admit each owner.
+5. Approve the prerelease version, record it in the release checkout, and verify
+   the origin in `~/.repogarden/world.json` as `{"origin":"<beta-https-origin>"}`.
+   Pack once, verify and publish that tarball from the authenticated release account.
+
+   ```bash
+   release_dir="$(mktemp -d)"
+   pnpm world:build
+   pnpm pack --pack-destination "$release_dir"
+   tarball="$release_dir/outsideheaven-repogarden-<approved-version>.tgz"
+   WORLD_TEST_TARBALL="$tarball" pnpm world:test:pack
+   npm publish "$tarball" --access public --tag beta
+   npm install --prefix "$release_dir/fresh" @outsideheaven/repogarden@beta
+   "$release_dir/fresh/node_modules/.bin/repogarden" --help
+   ```
+
+   Run the installed binary in an isolated home configured for the verified
+   beta origin and repeat pairing, publication and withdrawal. Promotion to
+   `latest` is a separate release decision.
+
+## Rollover measurement
+
+The local admission rehearsal used 50 gardens at the 10-creature cap and
+20 outgoing waves per garden on the previous UTC day. The first meadow read
+included the atomic rollover of 500 residents and 1,000 wave receipts into
+11 buckets. Two independent local workerd/D1 runs gave the following
+end-to-end times. Each warm-read figure is the median of five HTTP reads.
+
+| Run | First meadow, including rollover | Meadow bucket | 20-item inbox |
+| --- | --- | --- | --- |
+| 1 | 216 ms | 39 ms | 27 ms |
+| 2 | 114 ms | 45 ms | 88 ms |
+
+The `rollover measurement` integration test
+prints the timings and checks row and bucket counts on each run.
+
+Start with two invited demo owners. Use 50 owners as the tested ceiling;
+review actual Worker CPU, D1 usage and cost on the selected plan before
+expanding admission. These local wall-clock measurements include HTTP and
+storage time and do not measure hosted CPU or billing.
