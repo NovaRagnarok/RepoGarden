@@ -604,3 +604,25 @@ Private repository names never appear in website URLs, so these counts cannot
 reveal them. The terminal app still sends nothing. Any analytics that set
 cookies, follow visitors across sites, or record repository data still need a
 new decision.
+
+## 2026-11-29 · Open sign-up with a garden cap
+
+Nova chose "Anyone with GitHub". Any personal GitHub account can start a garden
+while the world is open and the total number of gardens is below the cap. The
+cap defaults to 50, the population the local capacity rehearsal measured. Every
+stored garden counts, and withdrawal frees a place. The callback admits in one
+transaction, so racing sign-ups cannot pass the cap. Existing owners can always
+sign in, including to withdraw. The invites table stays in the schema but grants
+nothing. Operators remove a bad actor with an account block, which hides the
+garden and disconnects its installation. Unblocking restores eligibility only.
+Raising the cap above 50 needs hosted capacity evidence first.
+
+## 2026-11-29 · A garden banner for GitHub READMEs
+
+Owners can paste a Markdown snippet that shows up to eight public creatures as a
+static PNG and links to their garden. The Worker draws it from a checked-in tile
+table derived from the website atlas, and picks sprites with the same
+`creatureFor(seed)` as the website. The banner and `/v1/me` share one
+visibility rule, so an unavailable garden of any kind returns the same neutral
+image. No repository names, IDs or URLs appear in the image, its metadata or the
+snippet. Copies that GitHub or a reader already fetched cannot be recalled.
