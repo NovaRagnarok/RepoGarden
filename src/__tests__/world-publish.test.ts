@@ -203,14 +203,6 @@ test("world-identity-v1 preserves both local frames across worktrees, gardens, h
     const restarted = new Publication(service.origin, cred);
     await restarted.fetch();
     assert.notEqual((await restarted.preview(a)).seed, first.seed);
-    if (process.platform === "win32") {
-      const classification = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `
-        $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-        $owner = (Get-Acl -LiteralPath $env:RG_BACKUP_FILE).GetOwner([Security.Principal.SecurityIdentifier])
-        'ownerMatchesUser={0} ownerMatchesTokenOwner={1}' -f ($owner.Value -eq $identity.User.Value), ($owner.Value -eq $identity.Owner.Value)
-      `], { env: { ...process.env, RG_BACKUP_FILE: copy }, encoding: "utf8" });
-      t.diagnostic(classification.trim());
-    }
     assert.equal(restore(restarted.dir, copy, false), false);
     assert.equal(restore(restarted.dir, copy, true), true);
     if (process.platform === "win32") {

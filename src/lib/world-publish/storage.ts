@@ -61,7 +61,7 @@ function checkBackupAcl(path: string) {
   const command = `
     $ErrorActionPreference = 'Stop'
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-    $acl = Get-Acl -LiteralPath $env:RG_BACKUP_FILE
+    $acl = [System.IO.File]::GetAccessControl($env:RG_BACKUP_FILE)
     $sid = [Security.Principal.SecurityIdentifier]
     $owner = $acl.GetOwner($sid).Value
     if ($owner -ne $identity.User.Value -and $owner -ne $identity.Owner.Value) { exit 2 }
@@ -74,8 +74,13 @@ function checkBackupAcl(path: string) {
     }
     if (-not $userGrant) { exit 4 }
   `;
+  // Windows PowerShell 5.1 must discover its own modules when launched from pwsh.
+  const env: NodeJS.ProcessEnv = { ...process.env, RG_BACKUP_FILE: path };
+  for (const key of Object.keys(env)) {
+    if (key.toLowerCase() === "psmodulepath") delete env[key];
+  }
   const { status } = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
-    env: { ...process.env, RG_BACKUP_FILE: path },
+    env,
     stdio: "ignore",
     timeout: 10000,
   });
