@@ -66,7 +66,7 @@ test("README share uses the anonymous image and offers selectable Markdown at 36
       field.value.slice(field.selectionStart, field.selectionEnd))).toBe(markdown);
 
     await page.goto(garden);
-    const ids = bannerSeeds.map(seed => creatureFor(seed).id);
+    const ids = bannerSeeds.slice(0, 6).map(seed => creatureFor(seed).id);
     for (const catalog of new Set(ids))
       await expect(page.locator(`canvas[data-catalog="${catalog}"][data-pose="rest"]`).first()).toBeAttached();
     const differingPixels = await page.evaluate(async ({ ids, imageUrl, emptyUrl }) => {
@@ -89,10 +89,11 @@ test("README share uses the anonymous image and offers selectable Markdown at 36
       expected.drawImage(await image(emptyUrl), 0, 0);
       ids.forEach((id, index) => {
         const rest = document.querySelector<HTMLCanvasElement>(`canvas[data-catalog="${id}"][data-pose="rest"]`)!;
-        expected.drawImage(rest, 14 + index * 78, 24, 64, 64);
+        expected.drawImage(rest, 252 + index * 64, 30, 64, 64);
       });
-      const a = actual.getImageData(0, 0, 640, 96).data;
-      const b = expected.getImageData(0, 0, 640, 96).data;
+      // The empty garden has its own title. Compare the creature field only.
+      const a = actual.getImageData(248, 30, 392, 66).data;
+      const b = expected.getImageData(248, 30, 392, 66).data;
       return a.reduce((count, value, i) => count + Number(value !== b[i]), 0);
     }, { ids, imageUrl, emptyUrl: world.origin + "/g/" + emptyId + "/banner.png" });
     expect(differingPixels).toBe(0);

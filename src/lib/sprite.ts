@@ -1,4 +1,4 @@
-import type { ScannedRepo } from "@/lib/scanner";
+import type { ScannedRepo } from "./scanner-types";
 
 export type SubPixel = 0 | 1;
 export type SubMatrix = SubPixel[][];

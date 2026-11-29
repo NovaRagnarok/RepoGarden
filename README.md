@@ -2,6 +2,10 @@
 
 RepoGarden is a local-first pixel habitat where your repositories become tiny deterministic invader creatures.
 
+The shared garden lives on the website. [Visit the meadow](https://repogarden.clevercat.app).
+
+[![My RepoGarden](https://repogarden.clevercat.app/g/9a12b0fbce1181744fbd6d00d34483b9/banner.png)](https://repogarden.clevercat.app/g/9a12b0fbce1181744fbd6d00d34483b9)
+
 The product is intentionally not dashboard-first. The default experience is a living scene that helps you notice projects, recover context, and resume with a small next move.
 
 ## Local-first 0.9 release candidate
@@ -19,7 +23,7 @@ RepoGarden:
 
 The Claude/Codex usage bar is opt-in. If enabled in Settings, it reads local provider CLI credentials to call those providers' usage endpoints directly. Details: [SECURITY.md](SECURITY.md).
 
-## Install
+## Install the terminal app
 
 ```bash
 npm install -g @outsideheaven/repogarden
