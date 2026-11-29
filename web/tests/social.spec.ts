@@ -183,8 +183,25 @@ test("signed-out owner sees the disclosure and GitHub entry",async({page,world})
   world.owners=true;
   world.on("GET /v1/me",{status:401,body:{error:{code:"unauthenticated"}}});
   await page.goto("/owner");
+  await expect(page.getByText(/Anyone with a personal GitHub account can start a garden/)).toBeVisible();
   await expect(page.getByText(/Visitors see generated names for private repositories/)).toBeVisible();
   await expect(page.getByRole("button",{name:"Continue with GitHub"})).toBeVisible();
+});
+
+test("sign-in refusals show the reason and let a visitor browse when full", async ({ page, world }) => {
+  world.owners = true;
+  world.on("GET /v1/me", { status: 401, body: { error: { code: "unauthenticated" } } });
+  await page.goto("/owner?signin=full");
+  await expect(page.getByText("All garden spots are taken. Try again later.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Browse the meadow" })).toHaveAttribute("href", "/");
+  await page.goto("/owner?signin=restricted");
+  await expect(page.getByText(/This GitHub account is restricted/)).toBeVisible();
+  world.mode = "read_only";
+  await page.goto("/owner?signin=paused");
+  await expect(page.getByText(/Sign-ups are paused/)).toBeVisible();
+  await page.goto("/owner?signin=expired");
+  await expect(page.getByText(/This sign-in has expired/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue with GitHub" })).toBeVisible();
 });
 test("world-mode-banners · closed owner can cancel or confirm withdrawal and sign out", async ({ page, world }) => {
   world.owners = true;

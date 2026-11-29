@@ -18,7 +18,7 @@
 
 3. Route the public HTTPS origin through Cloudflare and nginx to the loopback service. Trust real IP headers only from Cloudflare ranges and overwrite CF-Connecting-IP with the verified address. Disable caching, body transformations and request logging, including query strings and webhook bodies. Forward the GitHub event, delivery and signature headers unchanged. Allow GitHub webhook payloads up to 25 MB.
 4. Set the world closed using the operator API. Deploy the exact reviewed SHA using the host wrapper. The deploy script backs up state and applies migrations before switching the service. Check that the edge returns 503 and World-Mode closed for `/v1/meadow`. Redeliver a signed ping through the proxy and check 204.
-5. Open for the invited drill owner. Continue with GitHub, choose one public and one private repository, and check both names on `/owner`. Open the original garden URL in a signed-out profile. Verify both creatures, the public link, and the generated name for the private repository. Check that both join the meadow before midnight. Hide, deselect and disconnect while checking the visitor roster, meadow, link and wave targets after poll and restart. Check the next midnight reshuffle.
+5. Before opening, review gardens whose invites were removed and use account blocks for any intended exclusions. A missing invite alone cannot identify someone who never owned a garden. Open for the drill. Continue with GitHub, choose one public and one private repository, and check both names on `/owner`. Open the original garden URL in a signed-out profile. Verify both creatures, the public link, and the generated name for the private repository. Check that both join the meadow before midnight. Hide, deselect and disconnect while checking the visitor roster, meadow, link and wave targets after poll and restart. Check the next midnight reshuffle.
 6. On failure, close the world and retain D1. Repair forward or switch to a tested compatible commit. Keep the world closed during rollback to a release with the retired writer. Restoring a database backup could revive withdrawals.
 
 ## Operator API
@@ -30,12 +30,24 @@ Use the public HTTPS origin and send the operator credential as an
 | --- | --- |
 | Inspect mode | `GET /v1/admin/mode` |
 | Set mode | `PUT /v1/admin/mode` with JSON `{"mode":"closed"}`, `{"mode":"read_only"}` or `{"mode":"open"}` |
-| Invite an owner | `PUT /v1/admin/invites/<numeric-github-id>` |
-| Remove admission eligibility | `DELETE /v1/admin/invites/<numeric-github-id>` |
+| Inspect the total garden cap | `GET /v1/admin/garden-cap` |
+| Set the cap | `PUT /v1/admin/garden-cap` with JSON `{"gardenCap":50}` |
+| Block a GitHub account | `PUT /v1/admin/account-blocks/<numeric-github-id>` |
+| Restore an account's eligibility | `DELETE /v1/admin/account-blocks/<numeric-github-id>` |
 | Hide or clear a reported garden | `PUT /v1/admin/gardens/<garden-id>/visibility` with JSON `{"hidden":true}` or `{"hidden":false}` |
 
-Removing an invite preserves an existing owner's access to withdraw. For a
-month away, set read-only. Verify browsing still works, the public roster cannot grow, waves receive 503 and owners can hide, disconnect, withdraw, block and report.
+Every stored garden uses one place, including empty, disconnected and hidden
+gardens. Withdrawal frees a place. Lowering the cap pauses new sign-ups once
+the cap is reached. Incumbent sign-in continues in every mode.
+
+An account block hides and disconnects the garden. The owner can still sign in
+and withdraw. Withdrawal retains the account block. After unblocking, clear
+the garden hide explicitly and have the owner reconnect. The old invite
+endpoints return 404. Keep admission closed if rolling back to a release that
+predates account blocks.
+
+In read-only mode, visitors can browse and owners can hide, disconnect,
+withdraw, block and report. New public creatures and waves are paused.
 
 ## Operating limits
 
@@ -50,19 +62,25 @@ The local admission rehearsal used 50 gardens at the 50-creature cap and
 included the atomic rollover of 2,500 residents and 1,000 wave receipts into
 53 buckets. Two independent local Linux workerd/D1 runs gave the following
 end-to-end times. Each warm-read figure is the median of five HTTP reads.
-The mid-day join measures a new owner's invitation and sign-in with fake
-GitHub through the first read showing resident 2,501. Peak RSS is workerd's
-Linux high-water mark (`VmHWM`) through rollover, warm reads and the join.
+The historical mid-day join included the invite step and fake GitHub sign-in
+through the first read showing resident 2,501. Peak RSS is workerd's Linux
+high-water mark (`VmHWM`) through rollover, warm reads and the join.
 
 | Run | First meadow, including rollover | Meadow bucket | 20-item inbox | Mid-day join and read | Peak workerd RSS |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 140 ms | 12 ms | 16 ms | 92 ms | 104.8 MiB |
 | 2 | 145 ms | 11 ms | 9 ms | 78 ms | 110.5 MiB |
 
-The `rollover measurement` integration test
-prints the timings and checks row and bucket counts on each run. The local
-limits are 2 seconds for the first meadow read and 512 MiB peak workerd RSS.
+The `rollover measurement` integration test raises the fixture cap to 51
+before timing the join. It prints the timings and checks row and bucket
+counts on each run. The local limits are 2 seconds for the first meadow read
+and 512 MiB peak workerd RSS.
 
-Start with two invited demo owners. Use 50 owners as the tested ceiling;
-review host CPU, disk growth, memory and midnight latency before expanding
-admission. These local wall-clock measurements include HTTP and storage time.
+Use 50 gardens as the tested ceiling. These local wall-clock measurements
+include HTTP and storage time.
+
+Before raising the cap:
+
+- Check peak host memory during rollover and leave room for the other services.
+- Measure database and backup disk growth at the current population.
+- Time the first meadow read across midnight UTC at the proposed population.

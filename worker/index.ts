@@ -1,17 +1,19 @@
-import { WORLD_MODE_HEADER } from "../src/world/http";
+import { signInMessage, signInMessages, WORLD_MODE_HEADER } from "../src/world/http";
 import { auth } from "./auth";
 import {
   Context,
   Failure,
+  accountEligible,
   empty,
   fail,
   json,
+  now,
   redirect,
   sha256,
   visible,
   type Env,
 } from "./context";
-import { ContractError, statusByCode } from "../src/world/snapshot";
+import { ContractError, isRepoId, statusByCode } from "../src/world/snapshot";
 import { destination } from "./links";
 import { rollover, meadow } from "./meadow";
 import { manage, poll, webhook } from "./lifecycle";
@@ -35,18 +37,38 @@ async function admin(c: Context) {
       return json(body);
     }
   }
-  const invite = path.match(/^\/v1\/admin\/invites\/([^/]+)$/)?.[1];
-  if (invite && ["PUT", "DELETE"].includes(method)) {
-    if (!/^[1-9]\d*$/.test(invite) || !Number.isSafeInteger(Number(invite)))
+  if (path === "/v1/admin/garden-cap") {
+    if (method === "GET") {
+      const gardenCap = await c.sql("SELECT garden_cap FROM settings").first<number>("garden_cap");
+      return json({ gardenCap: gardenCap ?? fail("internal_error") });
+    }
+    if (method === "PUT") {
+      const body = await c.body("PUT /v1/admin/garden-cap");
+      await c.sql("UPDATE settings SET garden_cap=?", body.gardenCap).run();
+      return json(body);
+    }
+  }
+  const account = path.match(/^\/v1\/admin\/account-blocks\/([^/]+)$/)?.[1];
+  if (account && ["PUT", "DELETE"].includes(method)) {
+    const githubId = Number(account);
+    if (!/^[1-9]\d*$/.test(account) || !isRepoId(githubId))
       fail("invalid_request");
-    await c
-      .sql(
-        method === "PUT"
-          ? "INSERT OR IGNORE INTO invites VALUES(?)"
-          : "DELETE FROM invites WHERE github_id=?",
-        Number(invite),
-      )
-      .run();
+    if (method === "DELETE") {
+      await c.sql("DELETE FROM account_blocks WHERE github_id=?", githubId).run();
+    } else {
+      await c.env.DB.batch([
+        c.sql(
+          `INSERT OR REPLACE INTO authorization_changes(github_id,expires_at)
+          SELECT ?,? WHERE ${accountEligible("?")}`,
+          githubId,
+          now() + 600,
+          githubId,
+        ),
+        c.sql("INSERT INTO account_blocks VALUES(?) ON CONFLICT DO NOTHING", githubId),
+        c.sql("UPDATE gardens SET hidden=1 WHERE github_id=?", githubId),
+        c.sql("DELETE FROM installations WHERE garden_id=(SELECT id FROM gardens WHERE github_id=?)", githubId),
+      ]);
+    }
     return empty();
   }
   const garden = path.match(
@@ -54,14 +76,16 @@ async function admin(c: Context) {
   )?.[1];
   if (garden && method === "PUT") {
     const body = await c.body("PUT /v1/admin/gardens/:G/visibility");
-    const res = await c
-      .sql(
-        "UPDATE gardens SET hidden=? WHERE id=?",
+    const [res, status] = await c.env.DB.batch([
+      c.sql(
+        `UPDATE gardens SET hidden=?1 WHERE id=?2 AND (?1=1 OR ${accountEligible("gardens.github_id")})`,
         Number(body.hidden),
         garden,
-      )
-      .run();
-    if (!res.meta.changes) fail("not_found");
+      ),
+      c.sql("SELECT 1 FROM gardens WHERE id=?", garden),
+    ]);
+    if (!status.results.length) fail("not_found");
+    if (!res.meta.changes) fail("forbidden");
     return json(body);
   }
   fail("not_found");
@@ -93,6 +117,7 @@ async function route(c: Context, ctx: ExecutionContext) {
   if (path === "/owner" || /^\/assets\/[\w.-]+$/.test(path)) {
     if (mode === "closed" && !(await c.viewer())) {
       if (path !== "/owner") fail("closed");
+      const message = signInMessage(c.url.searchParams.get("signin")) ?? signInMessages.paused;
       return new Response(
         `<!doctype html>
         <html lang="en">
@@ -127,7 +152,7 @@ async function route(c: Context, ctx: ExecutionContext) {
           }
           button:focus-visible { outline: 2px solid #a23e2c; outline-offset: 3px; }
         </style>
-        <main><h1>Your garden</h1><form method="post" action="/auth/github/start"><button>Continue with GitHub</button></form></main>
+        <main><h1>Your garden</h1><p>${message}</p><form method="post" action="/auth/github/start"><button>Continue with GitHub</button></form></main>
         </html>`,
         { headers: { "Content-Type": "text/html; charset=utf-8" } },
       );

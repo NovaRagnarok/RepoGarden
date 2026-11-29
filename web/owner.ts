@@ -1,13 +1,13 @@
-import { ContractError, gardenName, PUBLIC_GARDEN_CAP, worldName } from "../src/world";
+import { ContractError, gardenName, worldName } from "../src/world";
 import type { ResponseBody } from "../src/world";
+import { signInMessage } from "../src/world/http";
 import { isClosedError, request, ResponseError } from "./api";
 import { habitat } from "./habitat";
 import { action, banner, el, gardenLink, link, note, pagePlate } from "./ui";
 import { moderation, wave } from "./social";
 
 const consent =
-  "Choose repositories on GitHub to fill your garden. The public garden has " +
-  PUBLIC_GARDEN_CAP + " slots. Public creatures join the meadow right away. " +
+  "Anyone with a personal GitHub account can start a garden. You choose which repositories join. " +
   "Visitors see generated names for private repositories.";
 
 type Owner = ResponseBody<"GET /v1/me">;
@@ -32,13 +32,13 @@ function publicGardenSummary(inventory: Owner["inventory"]) {
   );
 }
 
-export function signIn() {
+export function signIn(showConsent = true) {
   const button = el("button", "Continue with GitHub");
   button.className = "button primary";
   const form = el("form", button);
   form.method = "post";
   form.action = "/auth/github/start";
-  return el("div", el("p", consent), form);
+  return el("div", ...(showConsent ? [el("p", consent)] : []), form);
 }
 
 async function inbox(me: Owner) {
@@ -85,23 +85,29 @@ async function inbox(me: Owner) {
 }
 
 export async function ownerPage() {
+  const query = new URLSearchParams(location.search);
+  const reason = query.get("signin");
+  const message = signInMessage(reason);
   let me: Owner;
   try {
     me = (await request("GET /v1/me", "/v1/me")).data;
   } catch (error) {
     if (!(error instanceof ContractError) || error.code !== "unauthenticated")
       throw error;
+    const mode = error instanceof ResponseError ? error.mode : "open";
     return pagePlate(
       el("h1", "Your garden"),
-      ...(error instanceof ResponseError ? [banner(error.mode)] : []),
-      signIn(),
+      banner(mode),
+      ...(message ? [note(message)] : []),
+      ...(reason === "full" && mode !== "closed" ? [link("Browse the meadow", "/")] : []),
+      signIn(mode === "open" && !message),
     );
   }
   const heading = el("h1", gardenName(me.gardenId));
   const notices = document.createDocumentFragment();
   notices.append(banner(me.mode));
   const status = note();
-  const query = new URLSearchParams(location.search);
+  if (message) notices.append(note(message));
   if (query.has("account"))
     notices.append(
       note(

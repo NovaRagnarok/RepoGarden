@@ -171,7 +171,6 @@ test("host serves the migrated Worker, its assets and its midnight handler", asy
     await t.test(
       "a signed webhook sync completes after the HTTP response",
       async () => {
-        db.exec("INSERT INTO invites VALUES(17)");
         repositories = [
           { id: 71, owner: { id: 17 }, private: true, visibility: "private" },
         ];

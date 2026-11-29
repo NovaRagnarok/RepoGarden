@@ -154,6 +154,8 @@ export interface Owner {
 }
 export const visible = (garden: string, viewer: string) =>
   `NOT EXISTS(SELECT 1 FROM blocks WHERE (blocker=${garden} AND blocked=${viewer}) OR (blocked=${garden} AND blocker=${viewer}))`;
+export const accountEligible = (githubId: string) =>
+  `NOT EXISTS(SELECT 1 FROM account_blocks WHERE github_id=${githubId})`;
 // A failed predicate inserts the existing singleton key. D1 rolls the entire batch back.
 export function guard(c: Context, predicate: string, ...args: unknown[]) {
   return c.sql(

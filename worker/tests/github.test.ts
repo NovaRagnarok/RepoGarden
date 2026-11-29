@@ -12,10 +12,6 @@ const cookies = (response: Response) =>
     .getSetCookie()
     .map((value) => value.split(";")[0])
     .join("; ");
-async function admitted(f: Fixture) {
-  await f.mode("open");
-  await f.request("/v1/admin/invites/17", "PUT", undefined, f.operator);
-}
 async function installReturn(f: Fixture, response: Response, id: number) {
   const url = new URL(response.headers.get("location")!);
   assert.equal(url.pathname, "/apps/fixture-app/installations/new");
@@ -68,7 +64,7 @@ test(
   { timeout: 15000 },
   async (t) => {
     const f = await fixture(t);
-    await admitted(f);
+    await f.mode("open");
     const provider = f.stub.stub;
     provider.repositories = () => [];
     const login = await f.login();
@@ -127,7 +123,7 @@ test(
   { timeout: 15000 },
   async (t) => {
     const f = await fixture(t);
-    await admitted(f);
+    await f.mode("open");
     const login = await f.login();
     const me = await (
       await f.request("/v1/me", "GET", undefined, {
@@ -201,7 +197,7 @@ test(
 
 test("webhook kicks honor Retry-After and resume when due", async (t) => {
   const f = await fixture(t);
-  await admitted(f);
+  await f.mode("open");
   await f.login();
   const provider = f.stub.stub;
   let listings = 0;
@@ -243,7 +239,7 @@ test("webhook kicks honor Retry-After and resume when due", async (t) => {
   assert.equal(listings, 3);
 });
 
-test("existing personal installation imports into the invited garden; disconnect and reconnect use the same URL", async (t) => {
+test("existing personal installation imports into the upgraded garden; disconnect and reconnect use the same URL", async (t) => {
   const garden = "1".padStart(32, "0"),
     other = "2".padStart(32, "0");
   const f = await fixture(t, async (db) => {
@@ -283,9 +279,9 @@ test("existing personal installation imports into the invited garden; disconnect
       .settingsUrl,
     "https://github.com/settings/installations/117",
   );
-  await error(
-    await f.request(login.callback, "GET", undefined, login.cookies),
-    "expired_or_used",
+  assert.equal(
+    (await f.request(login.callback, "GET", undefined, login.cookies)).headers.get("location"),
+    "/owner?signin=expired",
   );
   assert.equal(
     (await f.request("/v1/me/installation", "DELETE", undefined, owner)).status,
@@ -297,7 +293,6 @@ test("existing personal installation imports into the invited garden; disconnect
   assert.deepEqual(await roster(), first);
   const namesPath = "/v1/me/repository-names";
   const currentOwner = { Cookie: cookies(login.response), Origin: origin };
-  await f.request("/v1/admin/invites/19", "PUT", undefined, f.operator);
   f.stub.id = 19;
   const otherOwner = { Cookie: cookies((await f.login()).response), Origin: origin };
   f.stub.id = 17;
@@ -374,8 +369,6 @@ test("existing personal installation imports into the invited garden; disconnect
 test("install intent verifies the current user, app, personal owner and installation id", async (t) => {
   const f = await fixture(t);
   await f.mode("open");
-  await error((await f.login()).response, "forbidden");
-  await admitted(f);
   const provider = f.stub.stub;
   provider.installations = () => [
     installation(99),
@@ -416,12 +409,12 @@ test("install intent verifies the current user, app, personal owner and installa
     await f.db.prepare("SELECT count(*) n FROM tracked_repos").first("n"),
     1,
   );
-  await error(await installReturn(f, fresh.response, 117), "expired_or_used");
+  assert.equal((await installReturn(f, fresh.response, 117)).headers.get("location"), "/owner?signin=expired");
 });
 
 test("paged queue survives pushes, failures and restart; hide promotes immediately and webhook removal invalidates a running poll", async (t) => {
   const f = await fixture(t);
-  await admitted(f);
+  await f.mode("open");
   const provider = f.stub.stub;
   provider.pageSize = 4;
   let repos = Array.from({ length: 52 }, (_, i) => ({
@@ -548,7 +541,7 @@ for (const action of [
     action + " during a poll survives stale completion, replay and restart",
     async (t) => {
       const f = await fixture(t);
-      await admitted(f);
+      await f.mode("open");
       const login = await f.login();
       const headers = { Cookie: cookies(login.response), Origin: origin };
       const me = await (
@@ -629,7 +622,7 @@ for (const action of [
 
 test("cancel, misplaced callbacks and retired writers cannot import", async (t) => {
   const f = await fixture(t);
-  await admitted(f);
+  await f.mode("open");
   assert.equal(
     (await f.login(true)).response.headers.get("location"),
     "/owner",
@@ -640,14 +633,14 @@ test("cancel, misplaced callbacks and retired writers cannot import", async (t) 
   const state = new URL(start.headers.get("location")!).searchParams.get(
     "state",
   );
-  await error(
-    await f.request(
+  assert.equal(
+    (await f.request(
       "/auth/github/callback?code=fake&state=" + state + "&installation_id=117",
       "GET",
       undefined,
       { Cookie: "oauth=wrong" },
-    ),
-    "expired_or_used",
+    )).headers.get("location"),
+    "/owner?signin=expired",
   );
   await error(
     await f.request("/auth/github/start", "POST", undefined, {
@@ -679,7 +672,7 @@ test("cancel, misplaced callbacks and retired writers cannot import", async (t) 
 
 test("paused modes withdraw without promotion; reselect and unhide retain the seed and join the end", async (t) => {
   const f = await fixture(t);
-  await admitted(f);
+  await f.mode("open");
   const all = Array.from({ length: 52 }, (_, i) => repo(17, i + 1, true));
   let selected = all;
   f.stub.stub.repositories = () => selected;
@@ -716,7 +709,7 @@ test("paused modes withdraw without promotion; reselect and unhide retain the se
 
 test("missed lifecycle delivery is recovered by the installation status poll", async (t) => {
   const f = await fixture(t);
-  await admitted(f);
+  await f.mode("open");
   await f.login();
   f.stub.stub.suspended = true;
   await f.refresh();
@@ -740,7 +733,7 @@ test("missed lifecycle delivery is recovered by the installation status poll", a
 
 test("complete poll restores reselected repositories after a missed addition and preserves owner hides", async (t) => {
   const f = await fixture(t);
-  await admitted(f);
+  await f.mode("open");
   const selected = [repo(17, 21, true), repo(17, 22, true)];
   let upstream = selected;
   f.stub.stub.repositories = () => upstream;
@@ -782,8 +775,7 @@ for (const action of ["disconnect", "revocation", "withdrawal"] as const) {
     action + " invalidates only the affected owner's pending callbacks",
     async (t) => {
       const f = await fixture(t);
-      await admitted(f);
-      await f.request("/v1/admin/invites/18", "PUT", undefined, f.operator);
+      await f.mode("open");
       const a = await f.login();
       const headers = { Cookie: cookies(a.response), Origin: origin };
       const pendingA = await f.startLogin();
@@ -816,7 +808,7 @@ for (const action of ["disconnect", "revocation", "withdrawal"] as const) {
         "/owner",
       );
       f.stub.id = 17;
-      await error((await pendingA()).response, "expired_or_used");
+      assert.equal((await pendingA()).response.headers.get("location"), "/owner?signin=expired");
       assert.equal(
         (await f.login()).response.headers.get("location"),
         "/owner",
@@ -824,3 +816,197 @@ for (const action of ["disconnect", "revocation", "withdrawal"] as const) {
     },
   );
 }
+
+test("a first-time owner imports public and private repositories and joins today's meadow", async (t) => {
+  const f = await fixture(t);
+  await f.mode("open");
+  f.stub.stub.repositories = () => [repo(17), repo(17, 18, true)];
+  const { response } = await f.login();
+  assert.equal(response.headers.get("location"), "/owner");
+  const headers = { Cookie: cookies(response) };
+  const { gardenId } = await (await f.request("/v1/me", "GET", undefined, headers)).json();
+  const { creatures } = await (await f.request("/v1/gardens/" + gardenId)).json();
+  assert.equal(creatures.length, 2);
+  assert.deepEqual(creatures.map((r) => r.name).sort(), [null, "sprout"].sort());
+  const privateSeed = creatures.find((r) => r.name === null).seed;
+  await error(await f.request("/v1/gardens/" + gardenId + "/links/" + privateSeed), "not_found");
+  const { residents, day } = await (await f.request("/v1/meadow")).json();
+  assert.equal(day, "2026-11-29");
+  assert.deepEqual(residents.map((r) => r.seed).sort(), creatures.map((r) => r.seed).sort());
+  assert.equal(await f.db.prepare("SELECT count(*) n FROM invites").first("n"), 0);
+});
+
+test("racing callbacks share the last garden spot and an existing owner can return", async (t) => {
+  const f = await fixture(t);
+  await f.mode("open");
+  const cap = (gardenCap: number) => f.request("/v1/admin/garden-cap", "PUT", { gardenCap }, f.operator);
+  assert.equal((await cap(1)).status, 200);
+  const count = () => f.db.prepare("SELECT count(*) n FROM gardens").first("n");
+  async function race(accounts: [number, number]) {
+    const callbacks = [await f.startLogin(), await f.startLogin()];
+    const both = Promise.withResolvers<void>();
+    let arrived = 0;
+    f.stub.beforeGrant = async () => {
+      if (++arrived === 2) both.resolve();
+      await both.promise;
+    };
+    try {
+      return await Promise.all(callbacks.map((callback, i) => callback(accounts[i])));
+    } finally {
+      f.stub.beforeGrant = async () => {};
+    }
+  }
+  const raced = await race([17, 18]);
+  assert.deepEqual(raced.map(({ response }) => response.headers.get("location")).sort(), [
+    "/owner", "/owner?signin=full",
+  ]);
+  assert.equal(await count(), 1);
+  const winner = raced[0].response.headers.get("location") === "/owner" ? 17 : 18;
+  const loser = winner === 17 ? 18 : 17;
+  const loginAs = async (account: number) => (await (await f.startLogin())(account)).response;
+  const original = await f.db.prepare("SELECT id FROM gardens WHERE github_id=?").bind(winner).first("id");
+  const headers = { Cookie: cookies(await loginAs(winner)), Origin: origin };
+  const owner = await (await f.request("/v1/me", "GET", undefined, headers)).json();
+  assert.equal(owner.gardenId, original);
+  assert.equal((await f.request("/v1/me/garden", "DELETE", undefined, headers)).status, 204);
+  const [a, b] = await race([loser, loser]);
+  for (const { response } of [a, b]) {
+    const result = await f.request("/v1/me", "GET", undefined, { Cookie: cookies(response) });
+    assert.equal(result.status, 200);
+  }
+  assert.equal(await count(), 1);
+  assert.equal((await cap(2)).status, 200);
+  assert.equal((await loginAs(winner)).headers.get("location"), "/owner");
+  assert.equal(await count(), 2);
+  assert.equal((await cap(1)).status, 200);
+  assert.equal(await count(), 2);
+});
+
+test("blocking wins over in-flight admission, installation binding and inventory sync", async (t) => {
+  const f = await fixture(t);
+  await f.mode("open");
+  const block = (id: number, method = "PUT") =>
+    f.request("/v1/admin/account-blocks/" + id, method, undefined, f.operator);
+  const loginAs = async (id: number) => (await (await f.startLogin())(id)).response;
+  const ownerHeaders = (response: Response) => ({ Cookie: cookies(response), Origin: origin });
+
+  const grantEntered = Promise.withResolvers<void>();
+  const releaseGrant = Promise.withResolvers<void>();
+  f.stub.beforeGrant = async () => {
+    grantEntered.resolve();
+    await releaseGrant.promise;
+  };
+  const admission = loginAs(19);
+  await grantEntered.promise;
+  try {
+    assert.equal((await block(19)).status, 204);
+  } finally {
+    releaseGrant.resolve();
+  }
+  const refused = await admission;
+  assert.equal(refused.headers.get("location"), "/owner?signin=restricted");
+  assert.equal(refused.headers.get("set-cookie"), null);
+  assert.equal((await loginAs(19)).headers.get("location"), "/owner?signin=restricted");
+
+  const provider = f.stub.stub;
+  provider.installations = () => [];
+  const installIntent = await loginAs(18);
+  provider.installations = (id) => [installation(id)];
+  f.stub.id = 18;
+  const grantReturning = Promise.withResolvers<void>();
+  const releaseInstall = Promise.withResolvers<void>();
+  f.stub.beforeGrant = async () => {
+    grantReturning.resolve();
+    await releaseInstall.promise;
+  };
+  const returning = installReturn(f, installIntent, 118);
+  await grantReturning.promise;
+  try {
+    assert.equal((await block(18)).status, 204);
+    assert.equal((await block(18, "DELETE")).status, 204);
+  } finally {
+    releaseInstall.resolve();
+  }
+  assert.equal((await returning).headers.get("location"), "/owner?signin=expired");
+  f.stub.beforeGrant = async () => {};
+
+  const headers = ownerHeaders(await loginAs(17));
+  const me = await (await f.request("/v1/me", "GET", undefined, headers)).json();
+  const [creature] = me.inventory;
+  const listing = Promise.withResolvers<void>();
+  const releaseListing = Promise.withResolvers<void>();
+  provider.beforePage = async () => {
+    listing.resolve();
+    await releaseListing.promise;
+  };
+  const syncing = f.refresh();
+  await listing.promise;
+  try {
+    assert.equal((await block(17)).status, 204);
+  } finally {
+    releaseListing.resolve();
+  }
+  await syncing;
+  const publicPath = "/v1/gardens/" + me.gardenId;
+  const visibility = (hidden: boolean) => f.request(
+    "/v1/admin/gardens/" + me.gardenId + "/visibility", "PUT", { hidden }, f.operator,
+  );
+  await error(await f.request(publicPath), "not_found");
+  await error(await f.request(publicPath + "/links/" + creature.seed), "not_found");
+  await error(await visibility(false), "forbidden");
+  const { residents } = await (await f.request("/v1/meadow")).json();
+  assert.ok(residents.every((r) => r.gardenId !== me.gardenId));
+  assert.equal(await f.db.prepare("SELECT count(*) n FROM creatures WHERE garden_id=?").bind(me.gardenId).first("n"), 0);
+  const sender = await f.seedOwner(first, 20);
+  const seed = "1".repeat(64);
+  await f.db.prepare("INSERT INTO creatures VALUES(?,?,'active',NULL)").bind(seed, first).run();
+  await error(await f.request("/v1/waves", "POST", {
+    fromSeed: seed, toSeed: creature.seed, toGardenId: me.gardenId, day: "2026-11-29",
+  }, sender), "not_found");
+
+  const blockedOwner = await loginAs(17);
+  assert.equal(blockedOwner.headers.get("location"), "/owner?signin=restricted");
+  assert.equal((await block(17)).status, 204);
+  const access = await (await f.request("/v1/me", "GET", undefined, ownerHeaders(blockedOwner))).json();
+  assert.equal(access.gardenId, me.gardenId);
+  assert.equal(access.connected, false);
+  assert.deepEqual(access.inventory, []);
+  assert.equal((await block(17, "DELETE")).status, 204);
+  assert.equal((await block(17, "DELETE")).status, 204);
+  await error(await f.request(publicPath), "not_found");
+  assert.equal((await visibility(false)).status, 200);
+  assert.deepEqual((await (await f.request(publicPath)).json()).creatures, []);
+  assert.equal((await loginAs(17)).headers.get("location"), "/owner");
+  assert.equal((await (await f.request(publicPath)).json()).creatures[0].seed, creature.seed);
+
+  assert.equal((await block(17)).status, 204);
+  await f.mode("closed");
+  const withdrawal = ownerHeaders(await loginAs(17));
+  assert.equal((await f.request("/v1/me/garden", "DELETE", undefined, withdrawal)).status, 204);
+  await f.mode("open");
+  assert.equal((await loginAs(17)).headers.get("location"), "/owner?signin=restricted");
+});
+
+test("paused modes refuse new gardens and preserve existing-owner sign-in and cleanup", async (t) => {
+  const f = await fixture(t);
+  await f.mode("open");
+  const { response } = await f.login();
+  const original = await (await f.request("/v1/me", "GET", undefined, { Cookie: cookies(response) })).json();
+  for (const mode of ["read_only", "closed"]) {
+    await f.mode(mode);
+    const refusal = await (await f.startLogin())(18);
+    assert.equal(refusal.response.headers.get("location"), "/owner?signin=paused");
+    assert.equal(refusal.response.headers.get("set-cookie"), null);
+    const returning = await f.login();
+    assert.equal(returning.response.headers.get("location"), "/owner");
+    const headers = { Cookie: cookies(returning.response), Origin: origin };
+    const me = await (await f.request("/v1/me", "GET", undefined, headers)).json();
+    assert.equal(me.gardenId, original.gardenId);
+    if (mode === "closed") {
+      assert.match(await (await f.request("/owner?signin=paused")).text(), /Sign-ups are paused/);
+      assert.match(await (await f.request("/owner?signin=expired")).text(), /This sign-in has expired/);
+      assert.equal((await f.request("/v1/me/installation", "DELETE", undefined, headers)).status, 204);
+      assert.equal((await f.request("/v1/me/garden", "DELETE", undefined, headers)).status, 204);
+    }
+  }
+});

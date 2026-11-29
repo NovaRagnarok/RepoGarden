@@ -13,7 +13,7 @@ const candidate = async (): Promise<Release> => ({
   script: await readFile(".world/worker/index.js", "utf8"), assets: resolve(".world/web")
 });
 export async function localWorld() {
-  const storage = await mkdtemp(join(tmpdir(), "repogarden-invite-"));
+  const storage = await mkdtemp(join(tmpdir(), "repogarden-admission-"));
   const provider=fakeGitHub();
   const approvals = new Map<string, { account: number; challenge: string }>();
   const operator = randomUUID();
@@ -78,7 +78,6 @@ export async function localWorld() {
       return "/auth/github/callback?"+new URLSearchParams({code,state:url.searchParams.get("state")!});
     }
     async function login(account: number) {
-      await admin("invites/" + account);
       const start = await request("/auth/github/start",{method:"POST",headers:{Origin:origin}});
       assert.equal(start.status, 302);
       const url = new URL(start.headers.get("Location")!);
