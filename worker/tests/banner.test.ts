@@ -29,7 +29,7 @@ test("banner pixels match the website resting atlas across all four families", a
     const [sx, sy] = catalog.sprites.find(sprite => sprite.id === id)!.atlas;
     for (let y = 0; y < 32; y++) {
       for (let x = 0; x < 32; x++) {
-        const bx = 252 + slot * 64 + x * 2, by = 30 + y * 2;
+        const bx = 248 + slot * 62 + x * 2, by = 30 + y * 2;
         const pixel = atlas.at(sx + x, sy + y);
         const expected = pixel[3] === 0 ? field.at(bx, by) : pixel.slice(0, 3);
         for (const dy of [0, 1]) for (const dx of [0, 1])
@@ -37,6 +37,9 @@ test("banner pixels match the website resting atlas across all four families", a
       }
     }
   }
+  for (let y = 30; y < banner.height; y++)
+    for (let x = banner.width - 16; x < banner.width; x++)
+      assert.deepEqual(banner.at(x, y), field.at(x, y), `right margin at ${x},${y}`);
 });
 
 test("public banners paint the generated title and domain, and the neutral banner paints only the domain", async () => {

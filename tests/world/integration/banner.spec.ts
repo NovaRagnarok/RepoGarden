@@ -89,7 +89,7 @@ test("README share uses the anonymous image and offers selectable Markdown at 36
       expected.drawImage(await image(emptyUrl), 0, 0);
       ids.forEach((id, index) => {
         const rest = document.querySelector<HTMLCanvasElement>(`canvas[data-catalog="${id}"][data-pose="rest"]`)!;
-        expected.drawImage(rest, 252 + index * 64, 30, 64, 64);
+        expected.drawImage(rest, 248 + index * 62, 30, 64, 64);
       });
       // The empty garden has its own title. Compare the creature field only.
       const a = actual.getImageData(248, 30, 392, 66).data;

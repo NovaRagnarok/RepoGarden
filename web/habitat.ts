@@ -86,6 +86,7 @@ class HabitatScene extends HTMLElement {
   private selected?: string;
   private returnFocus?: HTMLButtonElement;
   private cardHeight = 0;
+  private plateBottom = 0;
   private scenePlate?: HTMLElement;
 
   setContent(heading: HTMLHeadingElement | null, beforeRoster?: Node, options: {
@@ -222,7 +223,12 @@ class HabitatScene extends HTMLElement {
       : 0;
     const sceneHeight = Math.max(innerHeight * 0.65, plate ? plateBottom + 24 : 0);
     const inset = Math.max(0, clearance, Math.round(sceneHeight / scale) - this.plan.height);
-    if (!planChanged && scale === this.scale && inset === this.inset) return;
+    const plateMoved = this.plateBottom !== plateBottom;
+    this.plateBottom = plateBottom;
+    if (!planChanged && scale === this.scale && inset === this.inset) {
+      if (this.selected && plateMoved) this.draw();
+      return;
+    }
     this.width = width;
     this.scale = scale;
     this.inset = inset;
@@ -315,7 +321,7 @@ class HabitatScene extends HTMLElement {
     const y = (point.y + this.inset) * this.scale;
     const above = y - habitatCreatureSize - 8;
     const below = y + 8;
-    const roomAbove = above - 8;
+    const roomAbove = above - this.plateBottom - 8;
     const roomBelow = (this.plan.height + this.inset) * this.scale - 24 - below;
     const useAbove = roomAbove >= this.cardHeight || (roomBelow < this.cardHeight && roomAbove > roomBelow);
     const height = Math.max(0, Math.min(this.cardHeight, useAbove ? roomAbove : roomBelow));
