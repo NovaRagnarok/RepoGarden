@@ -44,7 +44,10 @@ Terminal scans, paths, notes and repository contents stay local. When an owner c
 - Optional GitHub discovery and provider usage are off by default and talk directly to their originating services.
 - User notes, blockers, paths, commit subjects, branch names, dirty filenames,
   and diff previews can be private. Do not add telemetry or remote storage by
-  default.
+  default. The terminal app sends nothing. The hosted website may use the
+  host's cookieless, aggregate page-view counts (Cloudflare Web Analytics). Do
+  not add analytics that set cookies, track visitors across sites or record
+  repository data.
 - If the main surface starts reading like a project-management dashboard, the
   design is drifting. Prefer truthful visual state and one small resumption move.
 
