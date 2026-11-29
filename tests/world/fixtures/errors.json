@@ -1,0 +1,174 @@
+[
+  {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "invalid_request"
+      }
+    }
+  },
+  {
+    "status": 401,
+    "body": {
+      "error": {
+        "code": "unauthenticated"
+      }
+    }
+  },
+  {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "forbidden"
+      }
+    }
+  },
+  {
+    "status": 404,
+    "body": {
+      "error": {
+        "code": "not_found"
+      }
+    }
+  },
+  {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "revision_conflict",
+        "currentRevision": 3
+      }
+    }
+  },
+  {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "pairing_pending"
+      }
+    }
+  },
+  {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "already_approved"
+      }
+    }
+  },
+  {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "day_changed"
+      }
+    }
+  },
+  {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "seed_unavailable"
+      }
+    }
+  },
+  {
+    "status": 410,
+    "body": {
+      "error": {
+        "code": "expired_or_used"
+      }
+    }
+  },
+  {
+    "status": 413,
+    "body": {
+      "error": {
+        "code": "too_large"
+      }
+    }
+  },
+  {
+    "status": 415,
+    "body": {
+      "error": {
+        "code": "unsupported_media"
+      }
+    }
+  },
+  {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "invalid_snapshot"
+      }
+    }
+  },
+  {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "invalid_target"
+      }
+    }
+  },
+  {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "link_unverified"
+      }
+    }
+  },
+  {
+    "status": 428,
+    "body": {
+      "error": {
+        "code": "precondition_required"
+      }
+    }
+  },
+  {
+    "status": 429,
+    "body": {
+      "error": {
+        "code": "rate_limited"
+      }
+    },
+    "headers": {
+      "Retry-After": "60"
+    }
+  },
+  {
+    "status": 503,
+    "body": {
+      "error": {
+        "code": "read_only"
+      }
+    }
+  },
+  {
+    "status": 503,
+    "body": {
+      "error": {
+        "code": "closed"
+      }
+    }
+  },
+  {
+    "status": 503,
+    "body": {
+      "error": {
+        "code": "upstream_unavailable"
+      }
+    }
+  },
+  {
+    "status": 500,
+    "body": {
+      "error": {
+        "code": "internal_error"
+      }
+    }
+  }
+]

@@ -1,0 +1,307 @@
+{
+  "width": 96,
+  "height": 48,
+  "anchor": "bottom-center",
+  "actorTuple": [
+    "x",
+    "y",
+    "facing"
+  ],
+  "propTuple": [
+    "kind",
+    "x",
+    "y"
+  ],
+  "solo": {
+    "resident": [
+      48,
+      32,
+      "right"
+    ],
+    "props": []
+  },
+  "scenes": [
+    {
+      "scene": 0,
+      "name": "Sharing shade",
+      "ordinary": {
+        "lead": [
+          29,
+          30,
+          "right"
+        ],
+        "partner": [
+          55,
+          30,
+          "left"
+        ],
+        "props": [
+          [
+            "tree",
+            36,
+            18
+          ]
+        ]
+      },
+      "acknowledged": {
+        "lead": [
+          29,
+          28,
+          "right"
+        ],
+        "partner": [
+          55,
+          30,
+          "left"
+        ],
+        "props": [
+          [
+            "tree",
+            36,
+            18
+          ],
+          [
+            "wave",
+            29,
+            16
+          ]
+        ]
+      }
+    },
+    {
+      "scene": 1,
+      "name": "Chasing a leaf",
+      "ordinary": {
+        "lead": [
+          55,
+          26,
+          "right"
+        ],
+        "partner": [
+          23,
+          31,
+          "right"
+        ],
+        "props": [
+          [
+            "leaf",
+            78,
+            18
+          ]
+        ]
+      },
+      "acknowledged": {
+        "lead": [
+          55,
+          24,
+          "left"
+        ],
+        "partner": [
+          23,
+          31,
+          "right"
+        ],
+        "props": [
+          [
+            "leaf",
+            78,
+            18
+          ],
+          [
+            "wave",
+            55,
+            12
+          ]
+        ]
+      }
+    },
+    {
+      "scene": 2,
+      "name": "Watching fireflies",
+      "ordinary": {
+        "lead": [
+          21,
+          34,
+          "right"
+        ],
+        "partner": [
+          64,
+          29,
+          "left"
+        ],
+        "props": [
+          [
+            "fireflies",
+            44,
+            10
+          ]
+        ]
+      },
+      "acknowledged": {
+        "lead": [
+          21,
+          32,
+          "right"
+        ],
+        "partner": [
+          64,
+          29,
+          "left"
+        ],
+        "props": [
+          [
+            "fireflies",
+            44,
+            10
+          ],
+          [
+            "wave",
+            21,
+            20
+          ]
+        ]
+      }
+    },
+    {
+      "scene": 3,
+      "name": "Crossing stepping stones",
+      "ordinary": {
+        "lead": [
+          58,
+          24,
+          "right"
+        ],
+        "partner": [
+          30,
+          30,
+          "right"
+        ],
+        "props": [
+          [
+            "stones",
+            47,
+            32
+          ]
+        ]
+      },
+      "acknowledged": {
+        "lead": [
+          58,
+          22,
+          "left"
+        ],
+        "partner": [
+          30,
+          30,
+          "right"
+        ],
+        "props": [
+          [
+            "stones",
+            47,
+            32
+          ],
+          [
+            "wave",
+            58,
+            10
+          ]
+        ]
+      }
+    },
+    {
+      "scene": 4,
+      "name": "Resting together",
+      "ordinary": {
+        "lead": [
+          34,
+          30,
+          "left"
+        ],
+        "partner": [
+          56,
+          32,
+          "right"
+        ],
+        "props": [
+          [
+            "grass",
+            45,
+            34
+          ]
+        ]
+      },
+      "acknowledged": {
+        "lead": [
+          34,
+          28,
+          "right"
+        ],
+        "partner": [
+          56,
+          32,
+          "left"
+        ],
+        "props": [
+          [
+            "grass",
+            45,
+            34
+          ],
+          [
+            "wave",
+            34,
+            16
+          ]
+        ]
+      }
+    },
+    {
+      "scene": 5,
+      "name": "Greeting across a puddle",
+      "ordinary": {
+        "lead": [
+          16,
+          29,
+          "right"
+        ],
+        "partner": [
+          75,
+          29,
+          "left"
+        ],
+        "props": [
+          [
+            "puddle",
+            46,
+            31
+          ]
+        ]
+      },
+      "acknowledged": {
+        "lead": [
+          16,
+          27,
+          "right"
+        ],
+        "partner": [
+          75,
+          29,
+          "left"
+        ],
+        "props": [
+          [
+            "puddle",
+            46,
+            31
+          ],
+          [
+            "wave",
+            16,
+            15
+          ]
+        ]
+      }
+    }
+  ]
+}

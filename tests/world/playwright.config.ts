@@ -1,0 +1,13 @@
+import { defineConfig } from "@playwright/test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { mkdtempSync } from "node:fs";
+const persistence = mkdtempSync(join(tmpdir(), "repogarden-d1-"));
+const flags = '--local --config worker/wrangler.jsonc --persist-to "' + persistence + '"';
+export default defineConfig({
+  testDir: "./integration", workers: 1, use: { baseURL: "http://127.0.0.1:8877" },
+  webServer: {
+    cwd: "../..", command: "pnpm exec wrangler d1 migrations apply DB " + flags + " && pnpm exec wrangler dev " + flags + " --port 8877 --ip 127.0.0.1",
+    env: { WRANGLER_SEND_METRICS: "false" }, url: "http://127.0.0.1:8877/v1/meadow"
+  }
+});

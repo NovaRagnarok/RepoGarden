@@ -1,6 +1,6 @@
 # HANDOFF
 
-Updated: 2026-11-28
+Updated: 2026-11-29
 Status: ACTIVE
 
 ## Outcome
@@ -24,13 +24,11 @@ move and lets the user switch which checkout to open or copy.
 - npm `latest` is still the 0.9.4 published on 2026-06-10, which predates
   M1–M3 and project grouping. Publishing a new version is a release-owner
   decision.
-- No agent run is active, and there are no open pull requests.
+- Shared garden M1 defines the portable v1 contract, fixtures, browser and Worker build entries. The local habitat remains the default.
 
 ## Single next action
 
-Record the owner's keep, fold, or retire decisions in the
-[BACKLOG subtraction register](BACKLOG.md#subtraction-and-consolidation-register)
-before starting M4.
+After M1 merges, start the Worker, browser meadow and terminal publishing lanes against the v1 fixtures in `tests/world/fixtures/`.
 
 ## Definition of ON
 

@@ -15,8 +15,19 @@ not a second app.
 - React 19 + Ink render the UI.
 - `ThemeProvider`, `PrivacyProvider`, and `ToastProvider` wrap the whole app.
 - `@/*` imports resolve to `src/*`.
-- There is no server and no background daemon. Everything runs in one Node
-  process and reads/writes local disk directly.
+The terminal habitat runs in one local Node process. Opening a browser garden or explicitly using a world action connects to a separate Worker. The Workbench previews a versioned snapshot from its last confirmed local copy. The Worker validates conditional writes, controls access and serves daily neighborhoods from D1. The browser renders encounters from the shared deterministic contract.
+
+## Optional shared garden
+
+The v1 API lives in `src/world/`. The Worker, browser and Workbench use the same snapshot bytes, generated names, 24×12 pixel portraits and daily pairing rules.
+The local creature keeps its existing appearance. A publisher derives a separate public seed from the project's normalized key and a garden-specific secret.
+
+The M1 Worker serves an empty meadow and the browser shows a labelled development fixture. The route examples, schema, render vectors and scene compositions in `tests/world/fixtures/` define the interfaces for the publishing implementation.
+Build the two entry points with `pnpm world:build`. Wrangler serves the generated assets from `.world/web/`.
+
+The dry run starts in `worker/` and writes its bundle to `../.world/worker/`. The M1 tarball excludes
+`dist/world`. When the CLI imports the portable contract, include its
+runtime modules in both the npm allowlist and the installed-package check.
 
 ## Top-level flow
 

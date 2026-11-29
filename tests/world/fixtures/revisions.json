@@ -1,0 +1,56 @@
+[
+  {
+    "header": null,
+    "current": 3,
+    "changed": true,
+    "code": "precondition_required"
+  },
+  {
+    "header": "*",
+    "current": 3,
+    "changed": true,
+    "code": "invalid_request"
+  },
+  {
+    "header": "W/\"3\"",
+    "current": 3,
+    "changed": true,
+    "code": "invalid_request"
+  },
+  {
+    "header": "\"2\",\"3\"",
+    "current": 3,
+    "changed": true,
+    "code": "invalid_request"
+  },
+  {
+    "header": "\"9007199254740992\"",
+    "current": 3,
+    "changed": true,
+    "code": "invalid_request"
+  },
+  {
+    "header": "\"2\"",
+    "current": 3,
+    "changed": false,
+    "code": "revision_conflict"
+  },
+  {
+    "header": "\"2\"",
+    "current": 3,
+    "changed": true,
+    "code": "revision_conflict"
+  },
+  {
+    "header": "\"3\"",
+    "current": 3,
+    "changed": false,
+    "next": 3
+  },
+  {
+    "header": "\"03\"",
+    "current": 3,
+    "changed": true,
+    "next": 4
+  }
+]

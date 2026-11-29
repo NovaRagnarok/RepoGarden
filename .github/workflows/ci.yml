@@ -34,8 +34,24 @@ jobs:
           fi
           scripts/tui-smoke.sh
 
+  world:
+    runs-on: ubuntu-24.04
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm world:typecheck
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm world:test
+
   pack-smoke:
-    needs: verify
+    needs: [verify, world]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,3 +74,5 @@ jobs:
         run: npm install -g ./outsideheaven-repogarden-*.tgz
       - name: verify bin works
         run: repogarden --help
+      - name: verify world package boundary on the installed tarball
+        run: WORLD_TEST_TARBALL="$(realpath outsideheaven-repogarden-*.tgz)" pnpm world:test:pack
