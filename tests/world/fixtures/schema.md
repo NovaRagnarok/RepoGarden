@@ -4,7 +4,7 @@
 
 | Table | Columns and keys | Secondary indexes / purpose |
 |---|---|---|
-| `settings` | singleton `id PK`, `mode`, `manifest_day?` | One transactional mode and rollover barrier |
+| `settings` | singleton `id PK`, `mode`, `manifest_day?`, `manifest_bucket_count?` | One transactional mode and rollover barrier |
 | `invites` | `github_id PK` | Admission |
 | `gardens` | `id PK`, `github_id UNIQUE`, `revision`, `hidden` | One owner, monotonic revision while garden exists |
 | `creatures` | `seed PK`, `garden_id FK`, `mood`, `public_repo_id?` | `(garden_id,seed)`, unique `(garden_id,public_repo_id)` for linked records. Reject another garden claiming an occupied seed. |
