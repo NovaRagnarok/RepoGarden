@@ -46,18 +46,25 @@ export function gardenDir(origin: string, gardenId: string) {
   return join(originDir(origin), gardenId);
 }
 // NTFS uses ACLs. Set the ACL on the empty staging file before writing private bytes.
-let ownerSid: string | undefined;
+type WindowsIdentity = { sid: string; local: boolean };
+
+export function parseWindowsIdentity(csv: string, computerName: string | undefined): WindowsIdentity {
+  const row = /^"([^"\\\r\n]+)\\(?:[^"\r\n]|"")+","(S-1-(?:\d+-)*\d+)"$/.exec(csv.trim());
+  if (!row) throw Error("Could not identify the Windows account.");
+  return { sid: row[2], local: row[1].toUpperCase() === computerName?.toUpperCase() };
+}
+
+let owner: WindowsIdentity | undefined;
 function windowsOwner() {
-  ownerSid ??= execFileSync("whoami.exe", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", timeout: 30000 }).match(
-    /S-1-[0-9-]+/,
-  )?.[0];
-  if (!ownerSid) throw Error("Could not identify the Windows account.");
-  return ownerSid;
+  return owner ??= parseWindowsIdentity(
+    execFileSync("whoami.exe", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", timeout: 30000 }),
+    process.env.COMPUTERNAME,
+  );
 }
 export class BackupPermissionError extends Error {}
 
 // icacls /save records the DACL, which controls read access. It carries no file owner.
-export function verifyBackupDacl(saved: Buffer, userSid: string) {
+export function verifyBackupDacl(saved: Buffer, user: WindowsIdentity) {
   const lines = saved.toString("utf16le").trimEnd().split(/\r?\n/);
   const dacl = lines.length === 2 && /^D:((?:P|AI|AR)*)((?:\([^()]*\))*)$/.exec(lines[1]);
   const invalid = "Couldn’t verify this backup file’s private permissions.";
@@ -70,9 +77,9 @@ export function verifyBackupDacl(saved: Buffer, userSid: string) {
       throw new BackupPermissionError(invalid);
     if (type === "D" || type === "OD") continue;
     if (type !== "A" && type !== "OA") throw new BackupPermissionError(invalid);
-    const currentUser = sid === userSid ||
-      (sid === "LA" && /^S-1-5-21-\d+-\d+-\d+-500$/.test(userSid)) ||
-      (sid === "LG" && userSid.endsWith("-501"));
+    const currentUser = sid === user.sid ||
+      (user.local && sid === "LA" && /^S-1-5-21-\d+-\d+-\d+-500$/.test(user.sid)) ||
+      (user.local && sid === "LG" && user.sid.endsWith("-501"));
     if (!currentUser) {
       if (!/^(?:[A-Z]{2}|S-\d+(?:-\d+)+)$/.test(sid)) throw new BackupPermissionError(invalid);
       throw new BackupPermissionError(`This backup file grants access to other accounts (${sid}).`);
@@ -101,7 +108,7 @@ export function atomic(path: string, bytes: string | Buffer, replace = true) {
     const fd = openSync(temp, "wx", 0o600);
     try {
       if (process.platform === "win32") {
-        execFileSync("icacls.exe", [temp, "/inheritance:r", "/grant:r", "*" + windowsOwner() + ":F"], {
+        execFileSync("icacls.exe", [temp, "/inheritance:r", "/grant:r", "*" + windowsOwner().sid + ":F"], {
           stdio: "ignore",
           timeout: 30000,
         });

@@ -23,6 +23,7 @@ import {
   chosenFile,
   restore,
   verifyBackupDacl,
+  parseWindowsIdentity,
   secret,
   select,
 } from "../lib/world-publish/storage";
@@ -246,7 +247,7 @@ test("world-mood-window freezes at Monday UTC with a one-day delay and respects 
 
 test("Windows backup restore requires a protected DACL with only explicit user grants", () => {
   const user = "S-1-5-21-123-456-789-1001";
-  const check = (dacl: string) => verifyBackupDacl(Buffer.from("\ufeffbackup\r\n" + dacl + "\r\n", "utf16le"), user);
+  const check = (dacl: string) => verifyBackupDacl(Buffer.from("\ufeffbackup\r\n" + dacl + "\r\n", "utf16le"), { sid: user, local: true });
   const allow = "(A;;FA;;;" + user + ")";
   check("D:PAI(D;;FW;;;WD)" + allow);
   assert.throws(() => check("D:P" + allow + "(A;;FR;;;WD)"), /other accounts/);
@@ -258,11 +259,16 @@ test("Windows backup restore requires a protected DACL with only explicit user g
 test("Windows backup restore recognizes only the current user's LA or LG alias", () => {
   const admin = "S-1-5-21-123-456-789-500";
   const guest = "S-1-5-21-123-456-789-501";
-  const check = (alias: string, user: string) => verifyBackupDacl(
-    Buffer.from(`backup\r\nD:P(A;;FA;;;${alias})\r\n`, "utf16le"), user,
+  const check = (alias: string, sid: string, domain = "runner", machine: string = "RUNNER") => verifyBackupDacl(
+    Buffer.from(`backup\r\nD:P(A;;FA;;;${alias})\r\n`, "utf16le"),
+    parseWindowsIdentity(`"${domain}\\renamed","${sid}"`, machine),
   );
   check("LA", admin);
   check("LG", guest);
+  check(admin, admin, "DOMAIN");
+  assert.throws(() => check("LA", admin, "DOMAIN"), /other accounts \(LA\)/);
+  assert.throws(() => check("LG", guest, "DOMAIN"), /other accounts \(LG\)/);
+  assert.throws(() => check("LA", admin, "runner", ""), /other accounts \(LA\)/);
   assert.throws(() => check("LA", guest), /other accounts \(LA\)/);
   assert.throws(() => check("LG", admin), /other accounts \(LG\)/);
   assert.throws(() => check("LA", "S-1-5-32-500"), /other accounts \(LA\)/);
