@@ -24,6 +24,7 @@ time { font-size: .9rem; color: #c0cfc0; }
 button, select { font: inherit; color: inherit; background: #203a32; border: 1px solid #728f75; border-radius: 2px; padding: .5rem .8rem; max-width: 100%; }
 button, select, summary { cursor: pointer; }
 button { margin: .4rem .7rem .4rem 0; }
+a + button { margin-left: .7rem; }
 button:disabled { opacity: .6; cursor: wait; }
 a:hover, summary:hover { color: #faf1c2; }
 :focus-visible { outline: 2px solid #ffe5a0; outline-offset: 3px; }
