@@ -15,7 +15,7 @@ import {
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { beginPairing, redeem } from "../lib/world-publish/client";
-import { Publication, canonical } from "../lib/world-publish/publication";
+import { Publication } from "../lib/world-publish/publication";
 import {
   active,
   atomic,
