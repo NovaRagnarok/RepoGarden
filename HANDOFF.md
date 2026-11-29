@@ -50,6 +50,12 @@ The website connects selected personal GitHub repositories to the existing garde
   Hidden, missing, withdrawn, suspended and blocked gardens all get the same
   neutral image. `/owner` shows the Markdown with a copy button. GitHub's image
   proxy serves the same bytes.
+- First-visit explanations are live (#129, #130), verified on 2026-11-29 after a
+  blind first-time review of the site. The meadow says creatures are GitHub
+  repositories. The signed-out "My garden" page sits in the landscape and says
+  what RepoGarden reads before sign-in. Garden pages show "<name>'s garden".
+  README banners show the garden's name and the site address. The GitHub
+  README links to the meadow.
 - Known limit: the Cloudflare zone rewrites the banner's `no-cache` to a
   four-hour browser cache, so a README can show a hidden creature for up to four
   hours. The edge still revalidates with the origin.
