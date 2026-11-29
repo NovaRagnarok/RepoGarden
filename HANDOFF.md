@@ -30,7 +30,7 @@ The website connects selected personal GitHub repositories to the existing garde
 - The shared garden is live at https://repogarden.clevercat.app, running #114, with one invited owner and the world mode open. On 2026-11-29 the hosted drill passed:
   - **Sign-in:** an existing personal installation filled the original garden URL.
   - **Signed-out view:** the public repository showed its name and link; the private one had a generated name and no link.
-  - **Privacy:** the private repository's name, numeric ID and installation ID appeared in no public response and in no stored state.
+  - **Privacy:** the private repository's name, numeric ID and installation ID appeared in no public response. Stored state kept no repository name; it holds only the numeric repository and installation IDs, slot order and mood.
   - **Webhooks:** signed deliveries were verified through the proxy, and forged or unsigned ones were refused.
   - **Removal:** hide, GitHub deselection by webhook, disconnect (old link 404), and reconnect with the same creature identity all worked, and the state survived a restart.
 - No level-up run is active. The npm prerelease is no longer needed for the shared garden.
