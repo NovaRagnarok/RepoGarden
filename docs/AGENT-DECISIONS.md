@@ -595,3 +595,12 @@ unchanged across rehearsal and release.
 The website uses a Metadata-read GitHub App. Continue with GitHub authorizes attaching the invited user's own personal installation. If it already exists, discover it through the user token. Otherwise return through a second browser-bound install intent. A webhook can reconcile an existing binding. Local Disconnect removes the garden binding, so reconnecting requires a new owner flow. The terminal publisher and its credentials are retired.
 
 Terminal scans, paths, notes and repository contents stay local. When an owner connects GitHub on the website, the service reads selected repository metadata and stores identifiers, creature state and visibility preferences. Private repository names, descriptions and URLs are never stored or published.
+
+## 2026-11-29 · Aggregate page views on the hosted website
+
+Nova kept Cloudflare Web Analytics on the hosted website. The Cloudflare proxy
+injects it, and it counts page views with no cookies or cross-site tracking.
+Private repository names never appear in website URLs, so these counts cannot
+reveal them. The terminal app still sends nothing. Any analytics that set
+cookies, follow visitors across sites, or record repository data still need a
+new decision.
