@@ -14,7 +14,7 @@ test("README share uses the anonymous image and offers selectable Markdown at 36
     await world.mode("open");
     await db.batch([
       db.prepare("INSERT INTO gardens(id,github_id) VALUES(?,17),(?,19)").bind(id, emptyId),
-      db.prepare("INSERT INTO installations(garden_id,installation_id) VALUES(?,117)").bind(id),
+      db.prepare("INSERT INTO installations(garden_id,installation_id) VALUES(?,117),(?,119)").bind(id, emptyId),
       db.prepare("INSERT INTO credentials VALUES(?,?,'session',?)").bind(
         createHash("sha256").update(session).digest("base64url"), id, Math.floor(world.time / 1000) + 3600,
       ),

@@ -39,6 +39,7 @@ test("anonymous banners order and cap the public seeds without rolling the meado
   const f = await fixture(t);
   await f.mode("open");
   const owner = await f.seedOwner(first, 17);
+  await f.db.prepare("INSERT INTO installations(garden_id,installation_id) VALUES(?,117)").bind(first).run();
   await f.db.batch([...bannerSeeds, ...extraSeeds].reverse().map(seed =>
     f.db.prepare("INSERT INTO creatures(seed,garden_id,mood) VALUES(?,?,'resting')").bind(seed, first)));
   const image = await f.request(path(), "GET", undefined, { Accept: "image/png" });
@@ -111,7 +112,7 @@ test("old validators cannot retain hidden, deselected, disconnected or withdrawn
   await install();
   assert.equal((await fetchBanner(original)).status, 304);
   assert.equal((await f.request("/v1/me/installation", "DELETE", undefined, oldOwner)).status, 204);
-  await expectImage(await fetchBanner(original), []);
+  const disconnected = await expectImage(await fetchBanner(original), null);
   await install();
 
   assert.equal((await visibility(true)).status, 200);
@@ -120,6 +121,7 @@ test("old validators cannot retain hidden, deselected, disconnected or withdrawn
   const missing = await fetchBanner(original, second);
   assert.deepEqual([...hidden.headers], [...missing.headers]);
   const neutral = await expectImage(hidden, null);
+  assert.equal(disconnected, neutral);
   assert.equal(await expectImage(missing, null), neutral);
   assert.notEqual(neutral, emptyTag);
   assert.equal((await visibility(false)).status, 200);
@@ -129,6 +131,50 @@ test("old validators cannot retain hidden, deselected, disconnected or withdrawn
   await f.mode("open");
   assert.equal((await f.request("/v1/me/garden", "DELETE", undefined, oldOwner)).status, 204);
   assert.equal(await expectImage(await fetchBanner(original), null), neutral);
+});
+
+test("suspension, missing installation and account blocks override a cached roster", async t => {
+  const f = await fixture(t);
+  await f.mode("open");
+  const owner = await f.seedOwner(first, 17);
+  const seed = bannerSeeds[0];
+  const connect = () =>
+    f.db.prepare("INSERT INTO installations(garden_id,installation_id) VALUES(?,117)").bind(first).run();
+  const project = () =>
+    f.db.prepare("INSERT INTO creatures VALUES(?,?,'resting',NULL)").bind(seed, first).run();
+  const available = async () =>
+    (await (await f.request("/v1/me", "GET", undefined, owner)).json() as { publicGarden: boolean }).publicGarden;
+  await connect();
+  await project();
+  assert.equal(await available(), true);
+  const publicImage = await f.request(path());
+  assert.equal(publicImage.status, 200);
+  assert.deepEqual(Buffer.from(await publicImage.arrayBuffer()), Buffer.from(await encodeBanner([seed])));
+  const original = publicImage.headers.get("ETag")!;
+  const conditional = () => f.request(path(), "GET", undefined, { "If-None-Match": original });
+  assert.equal((await conditional()).status, 304);
+  const missing = await f.request(path(second));
+  const neutral = Buffer.from(await missing.arrayBuffer());
+  const assertNeutral = async () => {
+    assert.equal(await available(), false);
+    const response = await conditional();
+    assert.equal(response.status, 200);
+    assert.notEqual(response.headers.get("ETag"), original);
+    assert.deepEqual([...response.headers], [...missing.headers]);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), neutral);
+  };
+
+  // Leave an old projected resident in place to exercise the visibility check
+  // itself independently of webhook and disconnect cleanup.
+  await f.db.prepare("UPDATE installations SET suspended=1 WHERE garden_id=?").bind(first).run();
+  await assertNeutral();
+  await f.db.prepare("DELETE FROM installations WHERE garden_id=?").bind(first).run();
+  await project();
+  await assertNeutral();
+  await connect();
+  assert.equal((await conditional()).status, 304);
+  assert.equal((await f.request("/v1/admin/account-blocks/17", "PUT", undefined, f.operator)).status, 204);
+  await assertNeutral();
 });
 
 test("warm banners reuse encoding and a cold render rechecks visibility before responding", async t => {

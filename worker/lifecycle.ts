@@ -1,4 +1,4 @@
-import { accountEligible, collision, Context, empty, fail, guard, json, now, type Owner } from "./context";
+import { accountEligible, collision, Context, empty, fail, guard, json, now, publicGardenVisibility, type Owner } from "./context";
 import { installationRepositories, projection, sync } from "./inventory";
 import { isRepoId } from "../src/world/snapshot";
 
@@ -171,18 +171,17 @@ export async function manage(c: Context, owner: Owner) {
       .all();
     const state = await c
       .sql(
-        `SELECT mode, hidden, installation_id, failures, suspended
-         FROM settings JOIN gardens ON gardens.id=?
-         LEFT JOIN installations ON installations.garden_id=gardens.id
-         WHERE settings.id=1`,
+        `SELECT s.mode, i.installation_id, i.failures, (${publicGardenVisibility}) AS publicGarden
+         FROM settings s JOIN gardens g ON g.id=?
+         LEFT JOIN installations i ON i.garden_id=g.id
+         WHERE s.id=1`,
         garden,
       )
       .first<{
         mode: Awaited<ReturnType<Context["mode"]>>;
-        hidden: number;
         installation_id: number | null;
         failures: number | null;
-        suspended: number | null;
+        publicGarden: number;
       }>();
     if (!state) fail("not_found");
     return json({
@@ -192,7 +191,7 @@ export async function manage(c: Context, owner: Owner) {
       gardenId: garden,
       mode: state.mode,
       connected: state.installation_id !== null,
-      publicGarden: state.mode !== "closed" && !state.hidden && state.suspended === 0,
+      publicGarden: state.publicGarden === 1,
       retrying: !!state.failures,
       inventory: inventory.results,
     });

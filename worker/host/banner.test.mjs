@@ -32,6 +32,7 @@ test("built host delivers a self-contained README PNG to an anonymous image clie
       const id = "c1".repeat(16);
       db.exec("UPDATE settings SET mode='open' WHERE id=1");
       db.prepare("INSERT INTO gardens(id,github_id) VALUES(?,17)").run(id);
+      db.prepare("INSERT INTO installations(garden_id,installation_id) VALUES(?,117)").run(id);
       for (const seed of bannerSeeds)
         db.prepare("INSERT INTO creatures(seed,garden_id,mood) VALUES(?,?,'resting')").run(seed, id);
 

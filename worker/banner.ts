@@ -1,6 +1,6 @@
 import { creatureFor } from "../web/creature-identity";
 import catalog from "./banner-tiles.json";
-import type { Context } from "./context";
+import { publicGardenVisibility, type Context } from "./context";
 
 export const gardenBannerPath = /^\/g\/[a-f0-9]{32}\/banner\.png$/;
 
@@ -153,9 +153,10 @@ async function render(key: string, seeds: readonly string[] | null) {
 async function roster(c: Context, garden: string) {
   const { results } = await c.sql(
     `SELECT c.seed
-     FROM settings s JOIN gardens g ON g.id=? AND g.hidden=0
+     FROM settings s JOIN gardens g ON g.id=?
+     LEFT JOIN installations i ON i.garden_id=g.id
      LEFT JOIN creatures c ON c.garden_id=g.id
-     WHERE s.id=1 AND s.mode IN ('open','read_only')
+     WHERE s.id=1 AND ${publicGardenVisibility}
      ORDER BY c.seed LIMIT ${maxResidents}`,
     garden,
   ).all<{ seed: string | null }>();

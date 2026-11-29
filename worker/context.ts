@@ -156,6 +156,10 @@ export const visible = (garden: string, viewer: string) =>
   `NOT EXISTS(SELECT 1 FROM blocks WHERE (blocker=${garden} AND blocked=${viewer}) OR (blocked=${garden} AND blocker=${viewer}))`;
 export const accountEligible = (githubId: string) =>
   `NOT EXISTS(SELECT 1 FROM account_blocks WHERE github_id=${githubId})`;
+// Shared by the owner response and anonymous banner queries (settings s,
+// gardens g, installations i). IS 0 also rejects a missing installation.
+export const publicGardenVisibility =
+  "s.mode IN ('open','read_only') AND g.hidden=0 AND i.suspended IS 0";
 // A failed predicate inserts the existing singleton key. D1 rolls the entire batch back.
 export function guard(c: Context, predicate: string, ...args: unknown[]) {
   return c.sql(
