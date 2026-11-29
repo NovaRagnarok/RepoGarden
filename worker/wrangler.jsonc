@@ -2,9 +2,6 @@
   "name": "repogarden-world",
   "main": "index.ts",
   "compatibility_date": "2026-02-12",
-  "triggers": {
-    "crons": ["0 0 * * *"]
-  },
   "observability": {
     "enabled": false
   },

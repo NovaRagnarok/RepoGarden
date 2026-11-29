@@ -33,8 +33,8 @@ export function serviceOrigin(): string | undefined {
         : url.protocol === "https:"
     )
       return url.origin;
-  } catch {
-    /* No configured service. */
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "https://repogarden.clevercat.app";
   }
 }
 

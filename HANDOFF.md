@@ -51,8 +51,7 @@ for a fresh install, with providers off and no changes to scanned repositories.
 
 ## Blockers or waiting conditions
 
-- The invite beta waits on owner release actions: the Cloudflare account
-  and origin, D1 and Worker provisioning, the GitHub OAuth app, service
+- The invite beta waits on owner release actions: host and proxy provisioning, the GitHub OAuth app, service
   secrets, the hosted removal drill and an approved npm prerelease.
 
 - M4 needs the owner's subtraction decisions.

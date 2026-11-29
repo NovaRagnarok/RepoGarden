@@ -1,6 +1,6 @@
 {
   "name": "@outsideheaven/repogarden",
-  "version": "0.9.4",
+  "version": "0.10.0-beta.0",
   "private": false,
   "license": "MIT",
   "author": {
@@ -70,13 +70,13 @@
     "world:typecheck": "tsc --noEmit -p web/tsconfig.json && tsc --noEmit -p worker/tsconfig.json",
     "world:build": "vite build --config web/vite.config.ts && cd worker && wrangler deploy --dry-run --config wrangler.jsonc --outdir ../.world/worker",
     "world:dev": "pnpm world:build && wrangler d1 migrations apply DB --local --config worker/wrangler.jsonc && wrangler dev --local --config worker/wrangler.jsonc",
-    "world:deploy": "pnpm world:build && wrangler d1 migrations apply DB --remote --config worker/wrangler.jsonc && wrangler deploy --config worker/wrangler.jsonc",
     "world:test:contract": "node --import tsx --test tests/world/contract/*.test.ts",
     "world:test:worker": "node --import tsx --test --test-concurrency=1 worker/tests/*.test.ts",
     "world:test:web": "playwright test --config web/playwright.config.ts",
     "world:test:integration": "playwright test --config tests/world/playwright.config.ts",
     "world:test:pack": "node --import tsx --test tests/world/pack/*.test.ts",
-    "world:test": "pnpm world:test:contract && pnpm world:test:worker && pnpm world:build && pnpm world:test:web && pnpm world:test:integration"
+    "world:test": "pnpm world:test:contract && pnpm world:test:worker && pnpm world:build && pnpm world:test:host && pnpm world:test:web && pnpm world:test:integration",
+    "world:test:host": "node --test worker/host/serve.test.mjs"
   },
   "dependencies": {
     "chalk": "^5.6.2",

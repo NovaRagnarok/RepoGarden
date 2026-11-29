@@ -23,7 +23,7 @@ The v1 API lives in `src/world/`. The Worker, browser and Workbench use the same
 Every `/v1/*` response, including errors, carries the current mode in the `World-Mode` header (`open`, `read_only` or `closed`).
 The local creature keeps its existing appearance. A publisher derives a separate public seed from the project's normalized key and a garden-specific secret.
 
-The Worker serves the built browser and API from one origin. The Workbench pairs through an explicit browser approval, keeps the confirmed snapshot under the local application home, and sends a conditional replacement only on confirmation.
+The Worker runs in workerd (Miniflare) on our host with SQLite-backed D1 behind the Cloudflare proxy. It serves the built browser and API from one origin. The Workbench pairs through an explicit browser approval, keeps the confirmed snapshot under the local application home, and sends a conditional replacement only on confirmation.
 The route examples, schema, render vectors and scene compositions live in `tests/world/fixtures/`.
 Build both entry points with `pnpm world:build`. Wrangler serves assets from `.world/web/` and writes its dry-run bundle to `.world/worker/`.
 
