@@ -55,8 +55,12 @@ function raster(portrait: Portrait | null) {
 
   // The title can span the full top line. Keep the lower left clear for the domain.
   const fieldLeft = 124;
+  const fieldRight = w - 8;
   const row = portrait?.seeds.slice(0, maxResidents) ?? [];
-  const left = fieldLeft + Math.floor((w - fieldLeft - row.length * creatureTile) / 2);
+  // Adjacent tiles share one transparent edge column to leave room for the rim.
+  const step = creatureTile - 1;
+  const rowWidth = creatureTile + (row.length - 1) * step;
+  const left = fieldLeft + Math.floor((fieldRight - fieldLeft - rowWidth) / 2);
   row.forEach((seed, slot) => {
     const sprite = atob(tiles[creatureFor(seed).id]);
     const dataStart = 1 + sprite.charCodeAt(0) * 3;
@@ -72,7 +76,7 @@ function raster(portrait: Portrait | null) {
           (sprite.charCodeAt(p + 1) << 8) |
           sprite.charCodeAt(p + 2);
         for (let n = 0; n < count; n++) {
-          const x = left + slot * creatureTile + (cell + n) % creatureTile;
+          const x = left + slot * step + (cell + n) % creatureTile;
           const y = 15 + Math.floor((cell + n) / creatureTile);
           pixels[y * w + x] = rgb;
         }

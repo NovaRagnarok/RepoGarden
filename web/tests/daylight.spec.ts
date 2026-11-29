@@ -81,6 +81,8 @@ for (const [width, height, scale] of [[1280, 800, 3], [360, 780, 2]]) {
         await expect(intro).toBeInViewport({ ratio: 1 });
         await expect(intro).toHaveCSS("font-family", "Atkinson, sans-serif");
         expect((await intro.boundingBox())!.y).toBeLessThan(stage.y + 24);
+        const navLeft = (await page.locator("header nav").boundingBox())!.x;
+        expect(Math.abs((await intro.boundingBox())!.x - navLeft)).toBeLessThan(1);
       }
       const fonts = await page.evaluate(async () => {
         await document.fonts.ready;
@@ -106,6 +108,10 @@ for (const [width, height, scale] of [[1280, 800, 3], [360, 780, 2]]) {
         await expect(page.locator(".inbox time").first()).toHaveCSS("font-family", "Atkinson, sans-serif");
         const longName = page.getByRole("button", { name: /^a-very-long/ }).and(page.locator(".habitat-roster button"));
         expect(await longName.locator("strong").evaluate(node => node.clientHeight)).toBeGreaterThan(19);
+        const neighbor = page.locator(".habitat-roster li").nth(2);
+        expect((await longName.locator(".portrait").boundingBox())!.y).toBe(
+          (await neighbor.locator(".portrait").boundingBox())!.y,
+        );
       }
       if (width === 360) {
         const targets = await page.locator("a:visible, button:visible, summary:visible, select:visible").evaluateAll(nodes =>
