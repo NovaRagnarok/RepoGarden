@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
 import { warmPairsForBucket, type Resident } from "../../../src/world/meadow";
-import fixture from "../fixtures/manifest.json";
+import fixture from "../fixtures/manifest.json" with { type: "json" };
 
 test("only yesterday's exact wave endpoints can warm a shared bucket", () => {
   const bucket = fixture.populated;

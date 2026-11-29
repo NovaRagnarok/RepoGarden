@@ -7,17 +7,17 @@ import {
   nextRevision, routes, statusByCode, encodeLinkProof, decodeLinkProof,
   buildBuckets, pairResidents, encounter, utcDay
 } from "../../../src/world";
-import identities from "../fixtures/identity.json";
-import portraits from "../fixtures/portraits.json";
-import snapshots from "../fixtures/snapshots.json";
-import revisions from "../fixtures/revisions.json";
-import wire from "../fixtures/http.json";
-import errors from "../fixtures/errors.json";
-import membership from "../fixtures/membership.json";
-import encounters from "../fixtures/encounters.json";
-import manifest from "../fixtures/manifest.json";
-import waves from "../fixtures/waves.json";
-import scenes from "../fixtures/scenes.json";
+import identities from "../fixtures/identity.json" with { type: "json" };
+import portraits from "../fixtures/portraits.json" with { type: "json" };
+import snapshots from "../fixtures/snapshots.json" with { type: "json" };
+import revisions from "../fixtures/revisions.json" with { type: "json" };
+import wire from "../fixtures/http.json" with { type: "json" };
+import errors from "../fixtures/errors.json" with { type: "json" };
+import membership from "../fixtures/membership.json" with { type: "json" };
+import encounters from "../fixtures/encounters.json" with { type: "json" };
+import manifest from "../fixtures/manifest.json" with { type: "json" };
+import waves from "../fixtures/waves.json" with { type: "json" };
+import scenes from "../fixtures/scenes.json" with { type: "json" };
 
 test("world-identity-v1 matches HMAC across worktrees, secrets and originless keys", async () => {
   for (const v of identities) assert.equal(await deriveWorldSeed(Buffer.from(v.secretHex, "hex"), v.projectKey), v.seed);
