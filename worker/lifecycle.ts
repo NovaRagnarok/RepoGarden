@@ -169,21 +169,31 @@ export async function manage(c: Context, owner: Owner) {
         garden,
       )
       .all();
-    const installation = await c
+    const state = await c
       .sql(
-        "SELECT installation_id,failures FROM installations WHERE garden_id=?",
+        `SELECT mode, hidden, installation_id, failures, suspended
+         FROM settings JOIN gardens ON gardens.id=?
+         LEFT JOIN installations ON installations.garden_id=gardens.id
+         WHERE settings.id=1`,
         garden,
       )
-      .first<{ installation_id: number; failures: number }>();
+      .first<{
+        mode: Awaited<ReturnType<Context["mode"]>>;
+        hidden: number;
+        installation_id: number | null;
+        failures: number | null;
+        suspended: number | null;
+      }>();
+    if (!state) fail("not_found");
     return json({
-      settingsUrl: installation
-        ? "https://github.com/settings/installations/" +
-          installation.installation_id
+      settingsUrl: state.installation_id
+        ? "https://github.com/settings/installations/" + state.installation_id
         : null,
       gardenId: garden,
-      mode: await c.mode(),
-      connected: !!installation,
-      retrying: !!installation?.failures,
+      mode: state.mode,
+      connected: state.installation_id !== null,
+      publicGarden: state.mode !== "closed" && !state.hidden && state.suspended === 0,
+      retrying: !!state.failures,
       inventory: inventory.results,
     });
   }

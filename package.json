@@ -73,7 +73,7 @@
     "world:test:integration": "playwright test --config tests/world/playwright.config.ts",
     "world:test:pack": "node --import tsx --test tests/world/pack/*.test.ts",
     "world:test": "pnpm world:test:contract && pnpm world:test:worker && pnpm world:build && pnpm world:test:host && pnpm world:test:web && pnpm world:test:integration",
-    "world:test:host": "node --test worker/host/serve.test.mjs"
+    "world:test:host": "node --test worker/host/*.test.mjs"
   },
   "dependencies": {
     "chalk": "^5.6.2",

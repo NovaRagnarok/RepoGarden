@@ -25,7 +25,7 @@ const residents: ResponseBody<"GET /v1/meadow">["residents"] = [
 const setupOwner = (world: GardenFixture) => {
   world.owners = true;
   world.on("GET /v1/me", { body: {
-    gardenId, mode: "open", connected: true, retrying: false,
+    gardenId, mode: "open", connected: true, publicGarden: false, retrying: false,
     settingsUrl: "https://github.com/settings/installations/1", inventory,
   } });
   world.on("GET /v1/me/repository-names", { body: {

@@ -50,7 +50,7 @@ export const routes = {
   "GET /": route(none, token), "GET /g/:G": route(none, token), "GET /owner": route(none, token),
   "GET /assets/:file": route(none, (v: unknown): v is Uint8Array => v instanceof Uint8Array),
   "POST /auth/github/start": route(none, none), "GET /auth/github/callback": route(none, none),
-  "GET /v1/me": route(none, shape({ gardenId: isGardenId, mode: isWorldMode, connected: bool, retrying: bool, settingsUrl: (v: unknown): v is string | null => v === null || typeof v === "string" && /^https:\/\/github\.com\/settings\/installations\/[1-9]\d*$/.test(v),
+  "GET /v1/me": route(none, shape({ gardenId: isGardenId, mode: isWorldMode, connected: bool, publicGarden: bool, retrying: bool, settingsUrl: (v: unknown): v is string | null => v === null || typeof v === "string" && /^https:\/\/github\.com\/settings\/installations\/[1-9]\d*$/.test(v),
     inventory: list(shape({seed: isSeed, state: inventoryState})) })),
   "GET /v1/me/repository-names": route(none, shape({
     available: bool, names: list(shape({ seed: isSeed, name: token }))

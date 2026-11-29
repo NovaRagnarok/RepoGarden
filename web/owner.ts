@@ -5,6 +5,7 @@ import { isClosedError, request, ResponseError } from "./api";
 import { habitat } from "./habitat";
 import { action, banner, el, gardenLink, link, note, pagePlate } from "./ui";
 import { moderation, wave } from "./social";
+import { gardenShare } from "./share";
 
 const consent =
   "Anyone with a personal GitHub account can start a garden. You choose which repositories join. " +
@@ -204,7 +205,7 @@ export async function ownerPage() {
   );
   const access = el("section", el("h2", "Garden access"), revoke, remove, status);
   access.className = "garden-access";
-  sections.append(access);
+  sections.append(access, gardenShare(me));
 
   if (!scene) {
     return pagePlate(heading, notices, ...(me.mode === "open" ? [signIn()] : []), actions, sections);

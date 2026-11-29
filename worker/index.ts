@@ -1,4 +1,5 @@
 import { signInMessage, signInMessages, WORLD_MODE_HEADER } from "../src/world/http";
+import { gardenBanner, gardenBannerPath } from "./banner";
 import { auth } from "./auth";
 import {
   Context,
@@ -97,6 +98,7 @@ async function route(c: Context, ctx: ExecutionContext) {
   const path = c.url.pathname,
     method = c.req.method;
   if (path === "/v1/admin/mode") return admin(c);
+  if (method === "GET" && gardenBannerPath.test(path)) return gardenBanner(c, path.slice(3, 35));
   const day = await rollover(c);
   if (method === "POST" && path === "/webhooks/github") return webhook(c, ctx);
   if (path.startsWith("/v1/admin/")) return admin(c);
@@ -289,10 +291,9 @@ export default {
       response = json({ error: { code: "closed" } }, 503);
     }
     const result = new Response(response.body, response);
-    result.headers.set(
-      "Cache-Control",
-      api ? "no-store, no-transform" : "no-store",
-    );
+    if (!gardenBannerPath.test(c.url.pathname) || result.headers.get("Content-Type") !== "image/png") {
+      result.headers.set("Cache-Control", api ? "no-store, no-transform" : "no-store");
+    }
     result.headers.set("X-Frame-Options", "DENY");
     result.headers.set(
       "Referrer-Policy",

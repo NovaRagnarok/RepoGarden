@@ -6,7 +6,7 @@ const target = "/v1/gardens/" + away.gardenId;
 const publicGarden = {
   gardenId: away.gardenId, creatures: [{ seed: away.seed, mood: "resting", name:"sprout" }]
 };
-const inventory={retrying:false,connected:true,settingsUrl:"https://github.com/settings/installations/17",inventory:[{seed:home.seed,state:"public"}]};
+const inventory={retrying:false,connected:true,publicGarden:false,settingsUrl:"https://github.com/settings/installations/17",inventory:[{seed:home.seed,state:"public"}]};
 
 test("world-browser-egress · anonymous navigation, motion, return, withdrawal and empty meadow", async ({ page, world }) => {
   await page.clock.install();

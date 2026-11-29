@@ -92,6 +92,7 @@
       "gardenId": "00000000000000000000000000000001",
       "mode": "open",
       "connected": true,
+      "publicGarden": true,
       "retrying": false,
       "settingsUrl": "https://github.com/settings/installations/1",
       "inventory": []

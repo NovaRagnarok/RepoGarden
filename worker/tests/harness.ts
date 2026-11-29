@@ -169,7 +169,11 @@ export async function fixture(
     }
     assert.equal(
       response.headers.get("cache-control"),
-      path.startsWith("/v1/") ? "no-store, no-transform" : "no-store",
+      path.startsWith("/v1/")
+        ? "no-store, no-transform"
+        : path.endsWith("/banner.png") && response.status < 400
+          ? "no-cache, must-revalidate, no-transform"
+          : "no-store",
     );
     return response;
   }
