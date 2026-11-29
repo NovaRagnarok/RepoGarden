@@ -573,3 +573,11 @@ bounded refresh batches as earlier issues leave the queue.
 The optional browser garden uses a separate, secret-derived public identity for each project under a publishing garden. A public seed alone determines its name and portrait. The local habitat retains its existing identity, size and colors through publishing and withdrawal.
 
 One package serves the terminal, browser and Worker. Canonical replacement snapshots and strong revision preconditions preserve the owner's preview across concurrent sessions. A daily manifest orders actual residents and pairs visible slots after removals. Only explicit waves create inbox items. The route, schema, identity, rendering and scene fixtures are the interfaces for the three implementation lanes.
+
+## 2026-11-29 · Invite beta integration
+
+The release rehearsal uses the built Worker and browser assets, migrated disposable D1, isolated Chromium profiles and a local GitHub stand-in. OAuth state, PKCE, sessions, publication, waves, closure and removal pass through their normal handlers. The packed CLI receives that same Worker build in the package smoke job.
+
+For rollback, rebuild the previous complete browser and service candidate at `693eb78` and switch both while the same D1 database stays closed. The compatible schema remains in place. Keep this baseline available in CI history and advance it deliberately when the beta has a newer reviewed recovery point.
+
+Admission starts with two consenting owners. The local capacity rehearsal uses 50 full gardens, 500 creatures and 1,000 waves. Review hosted usage before expanding beyond the measured population. Release actions and measurement details live in the repository’s `worker/RUNBOOK.md`.

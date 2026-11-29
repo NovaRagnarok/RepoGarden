@@ -10,8 +10,8 @@ inventory, not a recovery queue.
 ## Optional shared garden · owner-selected milestone
 
 The invite beta lets two owners publish projects, meet in a daily meadow and exchange waves. Ordinary CLI sessions stay offline.
-Land the portable v1 contract first. Then build the Worker, browser meadow and Workbench publishing action in parallel against its fixtures.
-Integration acceptance requires a packed CLI publishing and withdrawing against a migrated local Worker, two browser profiles exchanging waves, and a removal and rollback rehearsal.
+**Integration verified locally.** The packed CLI published and withdrew through the Workbench against the migrated Worker. Two browser profiles exchanged waves and saw their next encounter acknowledge the exchange. Closed-mode rollback preserved withdrawal and revocation.
+The remaining release steps are owner provisioning, the hosted removal drill, admission and npm beta publication. See the [operations runbook](worker/RUNBOOK.md#owner-release-checklist).
 M4 retains its own subtraction register and owner decision.
 
 ## Responsibility, beneficiary, and goal

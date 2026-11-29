@@ -40,6 +40,8 @@ jobs:
       WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Build the pinned previous release for the rollback rehearsal.
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -49,6 +51,12 @@ jobs:
       - run: pnpm world:typecheck
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm world:test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tested-world
+          path: .world/
+          include-hidden-files: true
+          retention-days: 1
 
   pack-smoke:
     needs: [verify, world]
@@ -74,5 +82,9 @@ jobs:
         run: npm install -g ./outsideheaven-repogarden-*.tgz
       - name: verify bin works
         run: repogarden --help
-      - name: verify world package boundary on the installed tarball
+      - uses: actions/download-artifact@v4
+        with:
+          name: tested-world
+          path: .world/
+      - name: verify installed tarball against the tested Worker
         run: WORLD_TEST_TARBALL="$(realpath outsideheaven-repogarden-*.tgz)" pnpm world:test:pack

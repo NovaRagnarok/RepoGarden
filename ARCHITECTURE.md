@@ -23,12 +23,9 @@ The v1 API lives in `src/world/`. The Worker, browser and Workbench use the same
 Every `/v1/*` response, including errors, carries the current mode in the `World-Mode` header (`open`, `read_only` or `closed`).
 The local creature keeps its existing appearance. A publisher derives a separate public seed from the project's normalized key and a garden-specific secret.
 
-The M1 Worker serves an empty meadow and the browser shows a labelled development fixture. The route examples, schema, render vectors and scene compositions in `tests/world/fixtures/` define the interfaces for the publishing implementation.
-Build the two entry points with `pnpm world:build`. Wrangler serves the generated assets from `.world/web/`.
-
-The dry run starts in `worker/` and writes its bundle to `../.world/worker/`. The M1 tarball excludes
-`dist/world`. When the CLI imports the portable contract, include its
-runtime modules in both the npm allowlist and the installed-package check.
+The Worker serves the built browser and API from one origin. The Workbench pairs through an explicit browser approval, keeps the confirmed snapshot under the local application home, and sends a conditional replacement only on confirmation.
+The route examples, schema, render vectors and scene compositions live in `tests/world/fixtures/`.
+Build both entry points with `pnpm world:build`. Wrangler serves assets from `.world/web/` and writes its dry-run bundle to `.world/worker/`.
 
 ## Top-level flow
 
