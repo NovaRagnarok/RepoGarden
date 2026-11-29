@@ -5,20 +5,20 @@ import { signInMessages } from "../src/world/http";
 export type Mode = ResponseBody<"GET /v1/me">["mode"];
 
 const messages: Record<ErrorCode, string> = {
-  invalid_request: "That request could not be read.",
+  invalid_request: "RepoGarden couldn't read the request.",
   unauthenticated: "Sign in to use your garden.",
   forbidden: "This account can't do that.",
   not_found: "This part of the garden is unavailable.",
-  day_changed: "A new day has begun. Reload before waving.",
+  day_changed: "The garden day changed. Reload to wave again.",
   seed_unavailable: "That creature is no longer here.",
   expired_or_used: signInMessages.expired,
-  too_large: "There is too much in this request.",
+  too_large: "This request is too large.",
   invalid_target: "You cannot do that with this garden.",
   rate_limited: "You've reached the limit for now. Try again later.",
-  internal_error: "Something went wrong in the garden. Try again later.",
-  read_only: "Publishing and waves are paused. You can still look around.",
+  internal_error: "RepoGarden couldn't finish that. Try again later.",
+  read_only: "Adding creatures and sending waves are paused. You can still browse.",
   closed: "The shared garden is closed.",
-  upstream_unavailable: "The garden couldn't reach a service it needs. Try again later."
+  upstream_unavailable: "RepoGarden couldn't get the information it needed. Try again later."
 };
 
 export class ResponseError extends ContractError {

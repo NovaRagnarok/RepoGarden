@@ -60,7 +60,7 @@ test("two-gardens · two real profiles meet, wave and carry the reply into tomor
     await world.tomorrow();
     await alice.goto(world.origin);
     await alice.locator(".habitat-stage").getByRole("button", { name: worldName(b.seed) }).focus();
-    await expect(alice.getByText("A wave from yesterday carries into today.")).toBeVisible();
+    await expect(alice.getByText("One of these creatures waved to the other yesterday.")).toBeVisible();
     const db = await world.db();
     expect((await db.prepare("SELECT seed_lo,seed_hi FROM manifest_warm").all()).results).toEqual([{ seed_lo: seedA, seed_hi: seedB }]);
     await assertRows(world, "waves", 2);
@@ -92,7 +92,7 @@ test("world-operations · live mode changes, withdrawal and revocation survive a
     await publicStatus(200);
     for (const page of [alice,bob]) {
       await page.clock.fastForward(60_000);
-      await expect(page.getByText(/Publishing and waves are paused/)).toBeVisible();
+      await expect(page.getByText(/Adding creatures and sending waves are paused/)).toBeVisible();
     }
     for (const mode of ["read_only", "closed"] as const) {
       if (mode === "closed") {

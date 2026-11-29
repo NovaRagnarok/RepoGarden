@@ -37,7 +37,7 @@ export function gardenShare({ gardenId, publicGarden }: {
     }
   }, status);
 
-  const section = el("section", el("h2", "Show your garden on GitHub"), preview, label, copy, status);
+  const section = el("section", el("h2", "Add your garden to a GitHub README"), preview, label, copy, status);
   section.className = "garden-share";
   return section;
 }

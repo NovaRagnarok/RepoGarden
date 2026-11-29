@@ -8,15 +8,15 @@ import { moderation, wave } from "./social";
 import { gardenShare } from "./share";
 
 const consent =
-  "Anyone with a personal GitHub account can start a garden. You choose which repositories join. " +
+  "Choose which repositories from your personal GitHub account to add. " +
   "Visitors see generated names for private repositories.";
 
 const gardenIntro = [
-  "Each repository you pick becomes a creature in your garden. Visitors see up to 50 of them, in your garden and in the shared meadow.",
-  "RepoGarden reads repository metadata only: names, visibility and when you last pushed. It never sees your code.",
-  "You choose the repositories on GitHub, and you can change that choice there at any time.",
-  "Public repositories show their name and a link. Private ones show only a generated name.",
-  "You can hide a creature, disconnect GitHub or withdraw your garden at any time.",
+  "Each repository you choose becomes a creature. Visitors see up to 50 creatures in your garden. They can also appear in the shared meadow.",
+  "RepoGarden reads repository details such as names, visibility and last push dates. It never reads your code.",
+  "Choose the repositories on GitHub. You can change your selection there later.",
+  "Visitors see names and links for public repositories. Private repositories get generated names and no links.",
+  "You can hide creatures, disconnect GitHub or withdraw your garden.",
 ];
 
 type Owner = ResponseBody<"GET /v1/me">;
@@ -105,7 +105,7 @@ export async function ownerPage() {
       throw error;
     const mode = error instanceof ResponseError ? error.mode : "open";
     if (mode === "closed") {
-      return pagePlate(el("h1", "Your garden"), banner(mode), ...(message ? [note(message)] : []), signIn(false));
+      return pagePlate(el("h1", "My garden"), banner(mode), ...(message ? [note(message)] : []), signIn(false));
     }
     const plate = el("section",
       el("h1", "Start your garden"),
@@ -128,13 +128,13 @@ export async function ownerPage() {
   if (query.has("account"))
     notices.append(
       note(
-        "Choose your own GitHub account. Organization repositories come later.",
+        "Choose your personal GitHub account to connect your repositories.",
       ),
     );
   if (me.retrying)
     notices.append(
       note(
-        "Couldn't finish reading your repositories. Your garden will retry.",
+        "Couldn't read your repositories from GitHub. RepoGarden will try again.",
       ),
     );
   const actions = el("div");
@@ -177,7 +177,7 @@ export async function ownerPage() {
     const disconnect = action(
       "Disconnect GitHub",
       async () => {
-        if (!confirm("Remove all creatures from your public garden?")) return;
+        if (!confirm("Disconnect GitHub? This removes all creatures from your public garden.")) return;
         await request("DELETE /v1/me/installation", "/v1/me/installation");
         location.replace("/owner");
       },
@@ -191,7 +191,7 @@ export async function ownerPage() {
       sections.append(await inbox(me));
     } catch (error) {
       if (isClosedError(error)) throw error;
-      sections.append(el("section", el("h2", "Waves"), note("Couldn't open your waves. Reload to try again.")));
+      sections.append(el("section", el("h2", "Waves"), note("Couldn't load your waves. Reload to try again.")));
     }
   }
   const revoke = action(
@@ -210,7 +210,7 @@ export async function ownerPage() {
         !confirm(
           "Withdraw " +
             gardenName(me.gardenId) +
-            "? This deletes the shared garden, its waves and its sign-ins.",
+            "? This deletes the garden and its waves and signs you out.",
         )
       )
         return;

@@ -76,7 +76,7 @@ test("production coordinator replaces stale screens and handles wrapped terminal
     await waitFor(() => harness.lastFrame().includes(READY_MARKER), {
       onTimeout: frameContext(harness),
     });
-    assert.doesNotMatch(harness.lastFrame(), /FIRST RUN|choose where your repos live/);
+    assert.doesNotMatch(harness.lastFrame(), /FIRST RUN|Folders to scan/);
 
     harness.press("?");
     await waitFor(() => harness.lastFrame().includes("keyboard shortcuts"), {

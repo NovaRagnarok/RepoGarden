@@ -126,7 +126,7 @@ async function route(c: Context, ctx: ExecutionContext) {
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <link rel="icon" href="data:,">
-        <title>Your garden</title>
+        <title>My garden · RepoGarden</title>
         <style>
           :root { background: #eef1de; color: #25352a; font: 1rem/1.4 system-ui, sans-serif; }
           main {
@@ -154,7 +154,7 @@ async function route(c: Context, ctx: ExecutionContext) {
           }
           button:focus-visible { outline: 2px solid #a23e2c; outline-offset: 3px; }
         </style>
-        <main><h1>Your garden</h1><p>${message}</p><form method="post" action="/auth/github/start"><button>Continue with GitHub</button></form></main>
+        <main><h1>My garden</h1><p>${message}</p><form method="post" action="/auth/github/start"><button>Continue with GitHub</button></form></main>
         </html>`,
         { headers: { "Content-Type": "text/html; charset=utf-8" } },
       );

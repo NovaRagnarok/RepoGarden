@@ -130,8 +130,8 @@ test("ReadyShell mounts in garden view with chrome, view badges, and sidebar rep
 
     const frame = harness.lastFrame();
     // Header chrome.
-    assert.match(frame, /a little local habitat/);
-    assert.match(frame, /where your repos live/);
+    assert.match(frame, /Terminal app/);
+    assert.match(frame, /Browse your repositories/);
     // View toggle badges (GARDEN active styling is color-only and stripped,
     // but all three labels must be present).
     assert.match(frame, /GARDEN/);

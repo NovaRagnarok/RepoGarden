@@ -1004,7 +1004,7 @@ test("paused modes refuse new gardens and preserve existing-owner sign-in and cl
     assert.equal(me.gardenId, original.gardenId);
     if (mode === "closed") {
       assert.match(await (await f.request("/owner?signin=paused")).text(), /Sign-ups are paused/);
-      assert.match(await (await f.request("/owner?signin=expired")).text(), /This sign-in has expired/);
+      assert.match(await (await f.request("/owner?signin=expired")).text(), /This sign-in is no longer valid/);
       assert.equal((await f.request("/v1/me/installation", "DELETE", undefined, headers)).status, 204);
       assert.equal((await f.request("/v1/me/garden", "DELETE", undefined, headers)).status, 204);
     }

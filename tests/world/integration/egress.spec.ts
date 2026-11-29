@@ -65,7 +65,7 @@ test("closed signed-out owner form loads without assets and submits to GitHub si
     await page.setViewportSize({ width: 360, height: 780 });
     const response = await page.goto(world.origin + "/owner");
     expect(response?.status()).toBe(200);
-    await expect(page.getByRole("heading", { name: "Your garden" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "My garden" })).toBeVisible();
     const form = page.locator("form");
     await expect(form).toHaveAttribute("method", "post");
     await expect(form).toHaveAttribute("action", "/auth/github/start");
