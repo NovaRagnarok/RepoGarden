@@ -139,6 +139,38 @@ test("catalog portraits survive a cold atlas load, reload and roster reshuffle",
   await expect(trigger).toBeFocused();
 });
 
+test("portraits retry a failed atlas decode on the next garden refresh", async ({ page, world }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install();
+  const portrait = portraits[0];
+  const url = "/g/" + home.gardenId;
+  world.on("GET /v1/gardens/" + home.gardenId, { body: {
+    gardenId: home.gardenId, creatures: [{ seed: portrait.seed, mood: "resting", name: null }],
+  } });
+  const releaseFailure = Promise.withResolvers<void>();
+  const atlas = /\/atlas-.*\.png$/;
+  await page.route(atlas, async route => {
+    await releaseFailure.promise;
+    await route.abort();
+  }, { times: 1 });
+  const failed = page.waitForEvent("console", message =>
+    message.type() === "error" && message.text().includes("Creature atlas failed to decode"));
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  const actor = page.locator(".habitat-stage").getByRole("img", { name: portrait.name, exact: true });
+  try {
+    await expect(actor).toHaveCount(1);
+  } finally {
+    releaseFailure.resolve();
+  }
+  await failed;
+  await expect(actor).not.toHaveAttribute("data-pose", "rest");
+  // Refresh the view in the same document, so the module-level cache is reused.
+  await page.clock.fastForward(60_000);
+  await expect(actor).toHaveAttribute("data-pose", "rest");
+  expect(pixelHash(await pixels(actor))).toBe(portrait.sha256);
+  expect(world.calls.filter(request => atlas.test(request.url()))).toHaveLength(2);
+});
+
 test("appending art leaves v1 seed identities and resting pixels intact", async ({ page }) => {
   const output = await build({
     configFile: "web/vite.config.ts", logLevel: "silent",

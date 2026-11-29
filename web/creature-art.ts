@@ -14,8 +14,11 @@ function decodeAtlas() {
   if (decoded) return decoded;
   const image = new Image();
   image.src = atlasUrl;
-  decoded = image.decode().then(() => image);
-  void decoded.catch(error => console.error("Creature atlas failed to decode", error));
+  decoded = image.decode().then(() => image).catch(error => {
+    decoded = undefined;
+    console.error("Creature atlas failed to decode", error);
+    throw error;
+  });
   return decoded;
 }
 

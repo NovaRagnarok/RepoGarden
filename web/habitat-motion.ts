@@ -45,50 +45,95 @@ export type HabitatGroup = {
   edge?: boolean;
 };
 
+function scatterRandom(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let value = Math.imul(seed ^ (seed >>> 15), seed | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 2 ** 32;
+  };
+}
+
 export function habitatLayout(groups: readonly HabitatGroup[], width: number, scale = 2) {
   const count = groups.reduce((n, group) => n + group.seeds.length, 0);
+  const footprint = Math.ceil(habitatCreatureSize / scale);
   const pairClearance = Math.ceil(habitatCreatureSize / 2 / scale) + 1;
-  const minSlot = 2 * pairClearance + 2;
-  const columns = Math.max(2, Math.min(Math.floor((width - 8) / minSlot), Math.ceil(Math.sqrt(count * 2))));
-  const rowStep = Math.max(34, Math.ceil(habitatCreatureSize / scale) + 10);
-  const rows: HabitatGroup[][] = [];
-  for (const group of [...groups].sort((a, b) =>
+  const margin = pairClearance + 3;
+  const narrow = width < 6 * footprint;
+  // Shorter approaches let pairs share the same stretch of grass in a narrow scene.
+  const minApproach = narrow ? 2 : 5;
+  const approachRange = narrow ? 2 : 8;
+  const maxStagger = narrow ? 9 : 14;
+  const candidates = narrow ? 192 : 64;
+  const horizontalWeight = narrow ? 0.5 : 1;
+  const top = 49;
+  const bank = 20;
+  const ordered = [...groups].sort((a, b) =>
     Number(!!a.edge) - Number(!!b.edge) ||
     habitatSeed(a.seeds[0]) - habitatSeed(b.seeds[0]) ||
-    a.seeds[0].localeCompare(b.seeds[0]))) {
-    const row = rows.at(-1);
-    const occupied = row?.reduce((n, item) => n + item.seeds.length, 0) ?? 0;
-    if (!row || occupied + group.seeds.length > columns || group.edge !== row[0].edge) rows.push([group]);
-    else row.push(group);
-  }
+    a.seeds[0].localeCompare(b.seeds[0]));
+  // Allocate grass by area. A narrow garden needs more height for the same crowd.
+  let height = Math.max(114, top + bank + Math.ceil(count * 1250 / Math.max(1, width - 2 * margin)));
 
-  const routes = new Map<string, Route>();
-  const meetingSpots = new Map<string, Point>();
-  rows.forEach((row, index) => {
-    const slots = row.reduce((n, group) => n + group.seeds.length, 0);
-    const slotWidth = (width - 8) / slots;
-    let x = 4;
-    for (const group of row) {
+  const scatter = () => {
+    const routes = new Map<string, Route>();
+    const meetingSpots = new Map<string, Point>();
+    const placed: Point[] = [];
+    const bottom = height - bank;
+
+    for (const group of ordered) {
       const seed = habitatSeed(group.seeds[0]);
-      const span = slotWidth * group.seeds.length;
-      const spare = Math.max(0, slotWidth / 2 - pairClearance);
-      const jitter = Math.min(27, spare / 2);
-      const offset = (seed % 11 - 5) * jitter / 5;
-      const center = Math.round(x + span / 2 + offset);
-      const yJitter = scale === 2 ? 3 : 4;
-      const y = 56 + index * rowStep + Math.round((seed % 17 - 8) * yJitter / 8);
+      const random = scatterRandom(seed);
       const paired = group.seeds.length === 2;
-      const spread = Math.min(pairClearance + 12, slotWidth / 2);
-      if (paired) meetingSpots.set(group.seeds[0], { x: center, y });
+      const hashes = group.seeds.map(habitatSeed);
+      let best: { center: Point; homes: Point[]; score: number } | undefined;
+
+      candidate: for (let attempt = 0; attempt < candidates; attempt++) {
+        const spread = paired ? pairClearance + minApproach + Math.floor(random() * approachRange) : 0;
+        const stagger = paired ? Math.floor(random() * (2 * maxStagger + 1)) - maxStagger : 0;
+        const minX = margin + spread;
+        const maxX = Math.max(minX, width - margin - spread);
+        let x = minX + Math.floor(random() * (maxX - minX + 1));
+        let y = top + Math.floor(random() * (bottom - top + 1));
+        // Hidden and waiting residents stay on the perimeter of the clearing.
+        if (group.edge) {
+          const edge = attempt % 3;
+          if (edge === 0) y = Math.max(top, bottom - (y - top) % footprint);
+          else if (edge === 1) x = minX + (x - minX) % footprint;
+          else x = maxX - (x - minX) % footprint;
+        }
+        const homes = hashes.map((hash, i) => ({
+          x: x + (i ? spread : -spread),
+          y: Math.max(top, Math.min(bottom, y + (i ? stagger : -stagger) + hash % 11 - 5)),
+        }));
+        let score = Infinity;
+        for (const home of homes) {
+          for (const other of placed) {
+            const dx = Math.abs(home.x - other.x);
+            const dy = Math.abs(home.y - other.y);
+            // A square exclusion keeps the full portraits and tap targets clear at rest.
+            if (dx < footprint && dy < footprint) continue candidate;
+            score = Math.min(score, dx * dx * horizontalWeight + dy * dy);
+            if (score <= (best?.score ?? 0)) continue candidate;
+          }
+        }
+        best = { center: { x, y }, homes, score };
+        if (score === Infinity) break;
+      }
+
+      if (!best) return;
+      const { center, homes } = best;
+      placed.push(...homes);
+      if (paired) meetingSpots.set(group.seeds[0], center);
       group.seeds.forEach((id, i) => {
-        const hash = habitatSeed(id);
-        const side = i ? 1 : -1;
-        const home = { x: Math.round(center + (paired ? side * spread : 0)), y: y + (hash % 5 - 2) };
+        const hash = hashes[i];
+        const home = homes[i];
         const pose = group.pose?.[i];
-        const stride = Math.floor(Math.min(18, spare - Math.abs(offset)));
+        const stride = hash % 2 ? 18 : -18;
         const destination = paired
-          ? { x: center + side * pairClearance, y: y + (pose?.y ?? 0) }
-          : { x: home.x + (hash % 2 ? stride : -stride), y: home.y + (hash % 9 - 4) };
+          ? { x: center.x + (i ? pairClearance : -pairClearance), y: center.y + (pose?.y ?? 0) }
+          : { x: Math.max(margin, Math.min(width - margin, home.x + stride)), y: home.y + (hash % 9 - 4) };
+        destination.y = Math.max(top, Math.min(bottom, destination.y));
         routes.set(id, {
           home,
           destination: group.edge ? home : destination,
@@ -96,8 +141,14 @@ export function habitatLayout(groups: readonly HabitatGroup[], width: number, sc
           restFacing: pose?.facing ?? ((paired ? !i : hash % 2) ? "right" : "left"),
         });
       });
-      x += span;
     }
-  });
-  return { routes, meetingSpots, height: Math.max(114, 74 + (rows.length - 1) * rowStep) };
+    return { routes, meetingSpots, height };
+  };
+
+  // Add grass and retry if the seeded candidates could not fit the crowd.
+  for (;;) {
+    const layout = scatter();
+    if (layout) return layout;
+    height += footprint;
+  }
 }
