@@ -116,6 +116,38 @@ header .brand {
 .portrait canvas { display: block; width: 32px; height: 32px; }
 
 habitat-scene { display: block; }
+habitat-scene:has(> .scene-plate) {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.scene-plate, .scene-plate + .habitat-stage { grid-area: 1 / 1; }
+.scene-plate {
+  z-index: 1;
+  justify-self: start;
+  align-self: start;
+  max-width: calc(100% - 2 * var(--gutter));
+  margin: 12px var(--gutter);
+  padding: 6px 12px;
+  overflow-wrap: anywhere;
+}
+.sign-in-plate {
+  display: grid;
+  gap: 10px;
+  width: min(100% - 2 * var(--gutter), 50ch);
+  margin-top: 36px;
+  padding: 14px 16px;
+}
+.sign-in-plate .banner { margin: 0; }
+.sign-in-plate form button { margin-top: 0; }
+.sign-in-plate, .visit-invitation { --control-size: 44px; }
+.sign-in-plate a, .habitat-card a { --link-size: 44px; }
+.sign-in-plate a {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: var(--link-size);
+}
 .habitat-stage { position: relative; isolation: isolate; overflow: clip; background: #4d6a3b; }
 .landscape, .habitat-prop, world-portrait canvas { display: block; }
 .landscape { height: auto; }
@@ -333,6 +365,8 @@ button:enabled:not(.habitat-actor, .roster button):active, .button:active {
 }
 .page-plate, .visitor-panel { display: grid; gap: 12px; }
 .visitor-panel { margin-top: 14px; }
+.visit-invitation { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.visit-invitation p { color: var(--subtle); }
 .owner-panel > [role="status"]:not(:empty) { margin-bottom: 12px; }
 .page-plate a, .visitor-panel a { justify-self: start; }
 .banner, .meadow-details { margin-block: 14px; }
@@ -358,6 +392,8 @@ button:disabled { opacity: .65; cursor: wait; }
     --primary-size: 44px;
   }
   a, button, select, summary { min-width: 44px; }
+  .scene-plate h1, h1.scene-plate { font-size: 28px; line-height: 34px; }
+  .sign-in-plate { margin-top: 48px; }
   .roster summary { min-height: 44px; margin-top: -8px; padding-block: 6px; }
   .inbox p a, .wave-actions summary, .visitor-panel summary {
     display: inline-block;

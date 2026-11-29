@@ -1,10 +1,10 @@
-import { ContractError, gardenName, worldName } from "../src/world";
+import { ContractError, worldName } from "../src/world";
 import type { ResponseBody } from "../src/world";
 import { isClosedError, request, type Mode } from "./api";
 import { habitat } from "./habitat";
 import { signIn } from "./owner";
 import { moderation, pickCreature, wave } from "./social";
-import { action, banner, el, link, note } from "./ui";
+import { action, banner, el, gardenTitle, link, note } from "./ui";
 
 type Garden = ResponseBody<"GET /v1/gardens/:G">;
 
@@ -45,7 +45,12 @@ function visitorControls(garden: Garden, mode: Mode, bring: (guest: string, host
     }, status);
     controls.replaceChildren(el("h2", "Bring a creature"), from.label, to.label, arrive, visit, status, safety);
   }, status);
-  controls.append(enter, status);
+  const hint = el("p", "Bring one of your own creatures to wave at this garden. You need a garden of your own.");
+  hint.id = "visit-hint";
+  enter.setAttribute("aria-describedby", hint.id);
+  const invitation = el("div", enter, hint);
+  invitation.className = "visit-invitation";
+  controls.append(invitation, status);
   return controls;
 }
 
@@ -56,7 +61,7 @@ export async function gardenPage(id: string) {
   const creatures = data.creatures.map(creature => ({
     seed: creature.seed,
     name: creature.name ?? worldName(creature.seed),
-    status: "Mood: " + creature.mood,
+    mood: creature.mood,
     github: creature.name ? "/v1/gardens/" + id + "/links/" + creature.seed : undefined,
   }));
   const scene = habitat(creatures, { label: "Garden habitat" });
@@ -72,6 +77,6 @@ export async function gardenPage(id: string) {
   panel.append(controls);
   const beforeRoster = document.createDocumentFragment();
   beforeRoster.append(banner(mode), panel);
-  scene.setContent(el("h1", gardenName(id)), beforeRoster);
+  scene.setContent(null, beforeRoster, { scenePlate: el("h1", gardenTitle(id)) });
   return scene;
 }

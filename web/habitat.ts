@@ -3,17 +3,24 @@ import type { Manifest } from "../src/world";
 import layouts from "../tests/world/fixtures/scenes.json" with { type: "json" };
 import { habitatProp, landscape, paintLandscape } from "./art";
 import { creaturePortrait, type CreaturePose } from "./creature-art";
-import { habitatCreatureSize, habitatLayout, habitatPosition, type Facing, type HabitatGroup, type Point } from "./habitat-motion";
-import { contentColumn, el, gardenLink, link } from "./ui";
+import { habitatCreatureSize, habitatCreatureTop, habitatLayout, habitatPosition, type Facing, type HabitatGroup, type Point } from "./habitat-motion";
+import { contentColumn, el, gardenLink, gardenTitle, link } from "./ui";
 
 type Creature = {
   seed: string;
   name: string;
   state?: "public" | "hidden" | "waiting" | "visiting";
   status?: string;
+  mood?: Manifest["residents"][number]["mood"];
   gardenId?: string;
   github?: string;
   control?: HTMLElement;
+};
+
+const moodDetails = {
+  active: "Active: pushed in the last 7 days",
+  resting: "Resting: no push in the last 7 days",
+  unknown: null,
 };
 
 type Meeting = {
@@ -79,11 +86,22 @@ class HabitatScene extends HTMLElement {
   private selected?: string;
   private returnFocus?: HTMLButtonElement;
   private cardHeight = 0;
+  private scenePlate?: HTMLElement;
 
-  setContent(heading: HTMLHeadingElement, beforeRoster?: Node, afterRoster?: Node) {
-    heading.className = "title-plate plate";
+  setContent(heading: HTMLHeadingElement | null, beforeRoster?: Node, options: {
+    scenePlate?: HTMLElement;
+    afterRoster?: Node;
+  } = {}) {
+    const { scenePlate, afterRoster } = options;
+    if (heading) heading.className = "title-plate plate";
+    if (scenePlate) {
+      scenePlate.classList.add("scene-plate", "plate");
+      this.scenePlate = scenePlate;
+      this.append(scenePlate);
+    }
     this.append(this.stage, contentColumn(
-      heading, ...(beforeRoster ? [beforeRoster] : []), this.roster, ...(afterRoster ? [afterRoster] : []),
+      ...(heading ? [heading] : []), ...(beforeRoster ? [beforeRoster] : []),
+      this.roster, ...(afterRoster ? [afterRoster] : []),
     ));
   }
 
@@ -102,6 +120,7 @@ class HabitatScene extends HTMLElement {
       event.stopPropagation();
     };
     this.resize.observe(this.stage);
+    if (this.scenePlate) this.resize.observe(this.scenePlate);
     window.addEventListener("resize", this.viewportChanged);
     this.motion.addEventListener("change", this.resume);
     document.addEventListener("visibilitychange", this.resume);
@@ -195,7 +214,14 @@ class HabitatScene extends HTMLElement {
     if (!width) return;
     const planChanged = force || width !== this.width || scale !== this.scale;
     if (planChanged) this.plan = habitatLayout(this.groups, width, scale);
-    const inset = Math.max(0, Math.round(innerHeight * 0.65 / scale) - this.plan.height);
+    // Keep the top plate above the first possible creature position.
+    const plate = this.scenePlate;
+    const plateBottom = plate ? plate.offsetTop + plate.offsetHeight : 0;
+    const clearance = plate && this.actors.size
+      ? Math.ceil((plateBottom + habitatCreatureSize) / scale) - habitatCreatureTop
+      : 0;
+    const sceneHeight = Math.max(innerHeight * 0.65, plate ? plateBottom + 24 : 0);
+    const inset = Math.max(0, clearance, Math.round(sceneHeight / scale) - this.plan.height);
     if (!planChanged && scale === this.scale && inset === this.inset) return;
     this.width = width;
     this.scale = scale;
@@ -265,7 +291,12 @@ class HabitatScene extends HTMLElement {
     const heading = el("strong", creature.name);
     this.card.replaceChildren(heading);
     if (creature.status) this.card.append(el("p", creature.status));
-    if (creature.gardenId) this.card.append(gardenLink(creature.gardenId));
+    if (creature.mood) {
+      const detail = moodDetails[creature.mood];
+      this.card.append(el("p", "Mood: " + creature.mood));
+      if (detail) this.card.append(el("p", detail));
+    }
+    if (creature.gardenId) this.card.append(gardenLink(creature.gardenId, "Visit " + gardenTitle(creature.gardenId)));
     if (creature.github) this.card.append(link("View on GitHub", creature.github));
     const meeting = this.meetings.get(seed);
     if (meeting?.name) {
@@ -319,6 +350,6 @@ export async function meadowHabitat(manifest: Manifest) {
       pose: scene[warm ? "acknowledged" : "ordinary"],
     } satisfies Meeting;
   }));
-  const creatures = manifest.residents.map(r => ({ ...r, name: worldName(r.seed), status: "Mood: " + r.mood }));
+  const creatures = manifest.residents.map(r => ({ ...r, name: worldName(r.seed) }));
   return habitat(creatures, { label: "Meadow habitat", meetings: pairs.filter(pair => pair !== null) });
 }

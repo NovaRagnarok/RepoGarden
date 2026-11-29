@@ -11,6 +11,14 @@ const consent =
   "Anyone with a personal GitHub account can start a garden. You choose which repositories join. " +
   "Visitors see generated names for private repositories.";
 
+const gardenIntro = [
+  "Each repository you pick becomes a creature in your garden. Visitors see up to 50 of them, in your garden and in the shared meadow.",
+  "RepoGarden reads repository metadata only: names, visibility and when you last pushed. It never sees your code.",
+  "You choose the repositories on GitHub, and you can change that choice there at any time.",
+  "Public repositories show their name and a link. Private ones show only a generated name.",
+  "You can hide a creature, disconnect GitHub or withdraw your garden at any time.",
+];
+
 type Owner = ResponseBody<"GET /v1/me">;
 const stateLabels = {
   public: "In your public garden",
@@ -96,13 +104,21 @@ export async function ownerPage() {
     if (!(error instanceof ContractError) || error.code !== "unauthenticated")
       throw error;
     const mode = error instanceof ResponseError ? error.mode : "open";
-    return pagePlate(
-      el("h1", "Your garden"),
+    if (mode === "closed") {
+      return pagePlate(el("h1", "Your garden"), banner(mode), ...(message ? [note(message)] : []), signIn(false));
+    }
+    const plate = el("section",
+      el("h1", "Start your garden"),
+      ...gardenIntro.map(line => el("p", line)),
       banner(mode),
       ...(message ? [note(message)] : []),
-      ...(reason === "full" && mode !== "closed" ? [link("Browse the meadow", "/")] : []),
-      signIn(mode === "open" && !message),
+      ...(reason === "full" ? [link("Browse the meadow", "/")] : []),
+      signIn(false),
     );
+    plate.className = "sign-in-plate";
+    const scene = habitat([], { label: "Garden clearing" });
+    scene.setContent(null, undefined, { scenePlate: plate });
+    return scene;
   }
   const heading = el("h1", gardenName(me.gardenId));
   const notices = document.createDocumentFragment();

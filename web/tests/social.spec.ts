@@ -16,9 +16,16 @@ test("world-browser-egress · anonymous navigation, motion, return, withdrawal a
   await page.clock.runFor(1100);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.locator(".habitat-stage").getByRole("button", { name: worldName(away.seed) }).focus();
-  await page.getByRole("link", { name: gardenName(away.gardenId) }).click();
+  const gardenTitle = gardenName(away.gardenId) + "'s garden";
+  const gardenLink = page.getByRole("link", { name: "Visit " + gardenTitle, exact: true });
+  await expect(gardenLink).toHaveAttribute("href", "/g/" + away.gardenId);
+  await gardenLink.click();
+  const heading = page.getByRole("heading", { name: gardenTitle, exact: true });
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  expect((await heading.boundingBox())!.y).toBeLessThan((await page.locator(".habitat-stage").boundingBox())!.y + 24);
   await page.locator(".habitat-stage").getByRole("button", { name: "sprout" }).focus();
   await expect(page.locator(".habitat-card")).toContainText("Mood: resting");
+  await expect(page.locator(".habitat-card")).toContainText("Resting: no push in the last 7 days");
   const github = page.getByRole("link", { name: "View on GitHub" });
   await expect(github).toHaveAttribute("href", target + "/links/" + away.seed);
   await github.hover();
@@ -41,6 +48,20 @@ test("world-browser-egress · anonymous navigation, motion, return, withdrawal a
   const api = world.calls.filter(r => pathOf(r).startsWith("/v1/")).map(pathOf);
   expect(api).toEqual(["/v1/meadow",target,target,"/v1/meadow"]);
   expect(world.failures).toEqual([]);
+});
+
+test("creature cards explain active mood and leave unknown mood alone", async ({ page, world }) => {
+  world.on("GET " + target, { body: { ...publicGarden, creatures: [
+    { seed: away.seed, mood: "unknown", name: "sprout" },
+    { seed: home.seed, mood: "active", name: "fern" },
+  ] } });
+  await page.goto("/g/" + away.gardenId);
+  const stage = page.locator(".habitat-stage");
+  const card = stage.locator(".habitat-card");
+  await stage.getByRole("button", { name: "fern" }).focus();
+  await expect(card.locator("p")).toHaveText(["Mood: active", "Active: pushed in the last 7 days"]);
+  await stage.getByRole("button", { name: "sprout" }).focus();
+  await expect(card.locator("p")).toHaveText(["Mood: unknown"]);
 });
 
 test("world-browser-egress · only following a public link opens its resolver", async ({ page, world }) => {
@@ -179,13 +200,31 @@ test("two-gardens · inbox receipts, older waves, wave back, report and block", 
   await expect(page.getByText("No waves yet.")).toBeVisible();
 });
 
-test("signed-out owner sees the disclosure and GitHub entry",async({page,world})=>{
-  world.owners=true;
-  world.on("GET /v1/me",{status:401,body:{error:{code:"unauthenticated"}}});
+test("signed-out owner sees the landscape, disclosure and GitHub entry", async ({ page, world }) => {
+  world.owners = true;
+  world.on("GET /v1/me", { status: 401, body: { error: { code: "unauthenticated" } } });
+  await page.setViewportSize({ width: 360, height: 780 });
   await page.goto("/owner");
-  await expect(page.getByText(/Anyone with a personal GitHub account can start a garden/)).toBeVisible();
-  await expect(page.getByText(/Visitors see generated names for private repositories/)).toBeVisible();
-  await expect(page.getByRole("button",{name:"Continue with GitHub"})).toBeVisible();
+  const scene = page.getByRole("group", { name: "Garden clearing" });
+  await expect(scene.locator(".landscape")).toBeVisible();
+  await expect(scene.locator(".habitat-actor")).toHaveCount(0);
+  const plate = scene.locator(".scene-plate");
+  await expect(plate.getByRole("heading", { name: "Start your garden" })).toBeVisible();
+  await expect(plate.locator("p")).toHaveText([
+    "Each repository you pick becomes a creature in your garden. Visitors see up to 50 of them, in your garden and in the shared meadow.",
+    "RepoGarden reads repository metadata only: names, visibility and when you last pushed. It never sees your code.",
+    "You choose the repositories on GitHub, and you can change that choice there at any time.",
+    "Public repositories show their name and a link. Private ones show only a generated name.",
+    "You can hide a creature, disconnect GitHub or withdraw your garden at any time.",
+  ]);
+  await expect(plate).toBeInViewport({ ratio: 1 });
+  const form = plate.locator("form");
+  await expect(form).toHaveAttribute("method", "post");
+  await expect(form).toHaveAttribute("action", "/auth/github/start");
+  const button = form.getByRole("button", { name: "Continue with GitHub" });
+  await expect(button).toBeVisible();
+  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
 
 test("sign-in refusals show the reason and let a visitor browse when full", async ({ page, world }) => {
@@ -380,6 +419,7 @@ test("visitor can browse an empty garden, open the sign-in prompt and reach thei
   await page.goto("/g/" + away.gardenId);
   await expect(page.getByText("There are no creatures in this garden yet.")).toBeVisible();
   await expect(page.locator(".landscape")).toBeVisible();
+  await expect(page.getByText("Bring one of your own creatures to wave at this garden. You need a garden of your own.", { exact: true })).toBeVisible();
   expect(world.calls.some(request => pathOf(request) === "/v1/me")).toBe(false);
   await page.getByRole("button", { name: "Visit with a creature" }).click();
   await expect(page.getByText("Sign in to bring one of your creatures.")).toBeVisible();
