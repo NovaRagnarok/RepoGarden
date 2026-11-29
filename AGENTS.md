@@ -39,13 +39,9 @@ room, not the home screen.
 
 ## Product invariants
 
-- Never mutate scanned repositories. RepoGarden may read repository state and
-  hand control to normal external tools, but it does not run repository-changing
-  workflows itself.
-- Keep ordinary startup local and offline. Optional GitHub discovery and provider
-  usage are off by default and talk directly to their originating services.
-- All RepoGarden state lives under `~/.repogarden`. Tests must use isolated
-  temporary homes and must never read, write, or delete a real user's state.
+Ordinary startup and scanning work offline. The optional shared garden connects only after an explicit CLI world action. Preview and cancel work locally. Local application state lives under `~/.repogarden`. The service stores confirmed public creatures and the account, access, moderation and interaction records needed to operate the garden. Publisher secrets and private project metadata stay local. Tests use temporary homes. Scanned repositories are read-only.
+
+- Optional GitHub discovery and provider usage are off by default and talk directly to their originating services.
 - User notes, blockers, paths, commit subjects, branch names, dirty filenames,
   and diff previews can be private. Do not add telemetry or remote storage by
   default.

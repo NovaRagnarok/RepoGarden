@@ -1,0 +1,506 @@
+[
+  {
+    "route": "GET /",
+    "method": "GET",
+    "path": "/",
+    "status": 200,
+    "response": "<!doctype html><title>Shared garden</title>",
+    "auth": "P",
+    "specificFailures": [
+      404,
+      503
+    ]
+  },
+  {
+    "route": "GET /g/:G",
+    "method": "GET",
+    "path": "/g/00000000000000000000000000000001",
+    "status": 200,
+    "response": "<!doctype html><title>Shared garden</title>",
+    "auth": "P",
+    "specificFailures": [
+      404,
+      503
+    ]
+  },
+  {
+    "route": "GET /owner",
+    "method": "GET",
+    "path": "/owner",
+    "status": 200,
+    "response": "<!doctype html><title>Shared garden</title>",
+    "auth": "P",
+    "specificFailures": [
+      404,
+      503
+    ]
+  },
+  {
+    "route": "GET /pair/:id",
+    "method": "GET",
+    "path": "/pair/pair1",
+    "status": 200,
+    "response": "<!doctype html><title>Shared garden</title>",
+    "auth": "P",
+    "specificFailures": [
+      404,
+      503
+    ]
+  },
+  {
+    "route": "GET /assets/:file",
+    "method": "GET",
+    "path": "/assets/fixture.js",
+    "status": 200,
+    "assetHex": "2f2f",
+    "auth": "P",
+    "specificFailures": [
+      404,
+      503
+    ]
+  },
+  {
+    "route": "GET /auth/github/start",
+    "method": "GET",
+    "path": "/auth/github/start",
+    "status": 302,
+    "query": {
+      "pair": "pair1"
+    },
+    "responseHeaders": {
+      "Location": "https://github.com/login/oauth/authorize?state=fixture&code_challenge_method=S256&code_challenge=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "auth": "P",
+    "specificFailures": [
+      400,
+      410,
+      429
+    ]
+  },
+  {
+    "route": "GET /auth/github/callback",
+    "method": "GET",
+    "path": "/auth/github/callback",
+    "status": 303,
+    "query": {
+      "state": "fixture",
+      "code": "fixture"
+    },
+    "responseHeaders": {
+      "Location": "/owner",
+      "Set-Cookie": "session=fixture; Secure; HttpOnly; SameSite=Lax; Path=/"
+    },
+    "auth": "P",
+    "specificFailures": [
+      400,
+      403,
+      410,
+      503
+    ]
+  },
+  {
+    "route": "POST /v1/pairings",
+    "method": "POST",
+    "path": "/v1/pairings",
+    "status": 201,
+    "request": {
+      "challenge": "ZtNPunH49FD35FWYhT5Tv8I7vRKQJ8uxMaL0_9eHjNA"
+    },
+    "response": {
+      "id": "pair1",
+      "approvalUrl": "https://world.invalid/pair/pair1",
+      "expiresAt": 1795997100
+    },
+    "auth": "P",
+    "specificFailures": [
+      400,
+      429,
+      503
+    ]
+  },
+  {
+    "route": "POST /v1/pairings/:id/approve",
+    "method": "POST",
+    "path": "/v1/pairings/pair1/approve",
+    "status": 200,
+    "request": {},
+    "response": {
+      "approved": true
+    },
+    "auth": "B",
+    "specificFailures": [
+      403,
+      409,
+      410
+    ]
+  },
+  {
+    "route": "POST /v1/pairings/:id/redeem",
+    "method": "POST",
+    "path": "/v1/pairings/pair1/redeem",
+    "status": 200,
+    "request": {
+      "verifier": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "response": {
+      "credential": "fixture",
+      "gardenId": "00000000000000000000000000000001",
+      "expiresAt": 1796097100
+    },
+    "auth": "P",
+    "specificFailures": [
+      403,
+      409,
+      410
+    ]
+  },
+  {
+    "route": "GET /v1/me",
+    "method": "GET",
+    "path": "/v1/me",
+    "status": 200,
+    "response": {
+      "gardenId": "00000000000000000000000000000001",
+      "mode": "open"
+    },
+    "auth": "O",
+    "specificFailures": [
+      401
+    ]
+  },
+  {
+    "route": "DELETE /v1/me/credential",
+    "method": "DELETE",
+    "path": "/v1/me/credential",
+    "status": 204,
+    "auth": "O",
+    "specificFailures": [
+      401
+    ]
+  },
+  {
+    "route": "GET /v1/me/snapshot",
+    "method": "GET",
+    "path": "/v1/me/snapshot",
+    "status": 200,
+    "responseHeaders": {
+      "ETag": "\"0\""
+    },
+    "response": {
+      "revision": 0,
+      "snapshot": {
+        "schemaVersion": 1,
+        "creatures": []
+      }
+    },
+    "auth": "O",
+    "specificFailures": [
+      401
+    ]
+  },
+  {
+    "route": "POST /v1/me/link-check",
+    "method": "POST",
+    "path": "/v1/me/link-check",
+    "status": 200,
+    "request": {
+      "publicRepoId": 17
+    },
+    "response": {
+      "publicRepoId": 17,
+      "url": "https://github.com/example/fixture",
+      "proof": "fixture-proof",
+      "expiresAt": 1795997100
+    },
+    "auth": "O",
+    "specificFailures": [
+      422,
+      429,
+      503
+    ]
+  },
+  {
+    "route": "PUT /v1/me/snapshot",
+    "method": "PUT",
+    "path": "/v1/me/snapshot",
+    "status": 200,
+    "requestHeaders": {
+      "If-Match": "\"0\"",
+      "World-Link-Proof": "WyJmaXh0dXJlLXByb29mIl0"
+    },
+    "responseHeaders": {
+      "ETag": "\"1\""
+    },
+    "requestUtf8": "{\"schemaVersion\":1,\"creatures\":[{\"seed\":\"0000000000000000000000000000000000000000000000000000000000000001\",\"mood\":\"unknown\"},{\"seed\":\"0000000000000000000000000000000000000000000000000000000000000002\",\"mood\":\"active\",\"publicRepoId\":17}]}",
+    "request": {
+      "schemaVersion": 1,
+      "creatures": [
+        {
+          "seed": "0000000000000000000000000000000000000000000000000000000000000001",
+          "mood": "unknown"
+        },
+        {
+          "seed": "0000000000000000000000000000000000000000000000000000000000000002",
+          "mood": "active",
+          "publicRepoId": 17
+        }
+      ]
+    },
+    "response": {
+      "revision": 1,
+      "snapshot": {
+        "schemaVersion": 1,
+        "creatures": [
+          {
+            "seed": "0000000000000000000000000000000000000000000000000000000000000001",
+            "mood": "unknown"
+          },
+          {
+            "seed": "0000000000000000000000000000000000000000000000000000000000000002",
+            "mood": "active",
+            "publicRepoId": 17
+          }
+        ]
+      }
+    },
+    "auth": "O",
+    "specificFailures": [
+      400,
+      409,
+      413,
+      415,
+      422,
+      428,
+      429,
+      503
+    ]
+  },
+  {
+    "route": "DELETE /v1/me/garden",
+    "method": "DELETE",
+    "path": "/v1/me/garden",
+    "status": 204,
+    "requestHeaders": {
+      "If-Match": "\"1\""
+    },
+    "auth": "O",
+    "specificFailures": [
+      400,
+      409,
+      428
+    ]
+  },
+  {
+    "route": "GET /v1/gardens/:G",
+    "method": "GET",
+    "path": "/v1/gardens/00000000000000000000000000000001",
+    "status": 200,
+    "response": {
+      "gardenId": "00000000000000000000000000000001",
+      "creatures": [
+        {
+          "seed": "0000000000000000000000000000000000000000000000000000000000000001",
+          "mood": "unknown",
+          "linked": false
+        },
+        {
+          "seed": "0000000000000000000000000000000000000000000000000000000000000002",
+          "mood": "active",
+          "linked": true
+        }
+      ]
+    },
+    "auth": "P",
+    "specificFailures": [
+      404,
+      503
+    ]
+  },
+  {
+    "route": "GET /v1/gardens/:G/links/:s",
+    "method": "GET",
+    "path": "/v1/gardens/00000000000000000000000000000001/links/0000000000000000000000000000000000000000000000000000000000000002",
+    "status": 302,
+    "responseHeaders": {
+      "Location": "https://github.com/example/fixture"
+    },
+    "auth": "P",
+    "specificFailures": [
+      404,
+      503
+    ]
+  },
+  {
+    "route": "GET /v1/meadow",
+    "method": "GET",
+    "path": "/v1/meadow",
+    "status": 200,
+    "query": {
+      "bucket": "0"
+    },
+    "response": {
+      "day": "2026-11-29",
+      "version": 1,
+      "bucket": 0,
+      "bucketCount": 0,
+      "residents": [],
+      "warmPairs": []
+    },
+    "auth": "P",
+    "specificFailures": [
+      400,
+      404,
+      503
+    ]
+  },
+  {
+    "route": "POST /v1/waves",
+    "method": "POST",
+    "path": "/v1/waves",
+    "status": 201,
+    "request": {
+      "fromSeed": "0000000000000000000000000000000000000000000000000000000000000001",
+      "toGardenId": "00000000000000000000000000000002",
+      "toSeed": "0000000000000000000000000000000000000000000000000000000000000002",
+      "day": "2026-11-29"
+    },
+    "response": {
+      "waveId": 1,
+      "day": "2026-11-29"
+    },
+    "auth": "O",
+    "specificFailures": [
+      404,
+      409,
+      422,
+      429,
+      503
+    ]
+  },
+  {
+    "route": "GET /v1/me/inbox",
+    "method": "GET",
+    "path": "/v1/me/inbox",
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "waveId": 1,
+          "day": "2026-11-29",
+          "fromGardenId": "00000000000000000000000000000001",
+          "fromSeed": "0000000000000000000000000000000000000000000000000000000000000001",
+          "toSeed": "0000000000000000000000000000000000000000000000000000000000000002"
+        }
+      ],
+      "nextBefore": null
+    },
+    "auth": "O",
+    "specificFailures": [
+      400,
+      503
+    ]
+  },
+  {
+    "route": "PUT /v1/me/blocks/:G",
+    "method": "PUT",
+    "path": "/v1/me/blocks/00000000000000000000000000000001",
+    "status": 204,
+    "auth": "O",
+    "specificFailures": [
+      422
+    ]
+  },
+  {
+    "route": "DELETE /v1/me/blocks/:G",
+    "method": "DELETE",
+    "path": "/v1/me/blocks/00000000000000000000000000000001",
+    "status": 204,
+    "auth": "O",
+    "specificFailures": [
+      422
+    ]
+  },
+  {
+    "route": "POST /v1/reports",
+    "method": "POST",
+    "path": "/v1/reports",
+    "status": 202,
+    "request": {
+      "gardenId": "00000000000000000000000000000001",
+      "reason": "privacy"
+    },
+    "response": {
+      "received": true
+    },
+    "auth": "O",
+    "specificFailures": [
+      422,
+      429
+    ]
+  },
+  {
+    "route": "PUT /v1/admin/invites/:githubId",
+    "method": "PUT",
+    "path": "/v1/admin/invites/17",
+    "status": 204,
+    "auth": "A",
+    "specificFailures": [
+      400
+    ]
+  },
+  {
+    "route": "DELETE /v1/admin/invites/:githubId",
+    "method": "DELETE",
+    "path": "/v1/admin/invites/17",
+    "status": 204,
+    "auth": "A",
+    "specificFailures": [
+      400
+    ]
+  },
+  {
+    "route": "PUT /v1/admin/gardens/:G/visibility",
+    "method": "PUT",
+    "path": "/v1/admin/gardens/00000000000000000000000000000001/visibility",
+    "status": 200,
+    "request": {
+      "hidden": true
+    },
+    "response": {
+      "hidden": true
+    },
+    "auth": "A",
+    "specificFailures": [
+      404
+    ]
+  },
+  {
+    "route": "GET /v1/admin/mode",
+    "method": "GET",
+    "path": "/v1/admin/mode",
+    "status": 200,
+    "response": {
+      "mode": "open"
+    },
+    "auth": "A",
+    "specificFailures": [
+      400
+    ]
+  },
+  {
+    "route": "PUT /v1/admin/mode",
+    "method": "PUT",
+    "path": "/v1/admin/mode",
+    "status": 200,
+    "request": {
+      "mode": "read_only"
+    },
+    "response": {
+      "mode": "read_only"
+    },
+    "auth": "A",
+    "specificFailures": [
+      400
+    ]
+  }
+]

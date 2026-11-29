@@ -567,3 +567,9 @@ bounded refresh batches as earlier issues leave the queue.
 - **Owner-scale receipt.** On PR #100, grouping reduced 180 creatures and
   23 pages to 103 creatures and 13 pages. Ten of 19 projects with a commit
   in the last seven days appeared on pages 1–3.
+
+## 2026-11-29 · Shared garden v1
+
+The optional browser garden uses a separate, secret-derived public identity for each project under a publishing garden. A public seed alone determines its name and portrait. The local habitat retains its existing identity, size and colors through publishing and withdrawal.
+
+One package serves the terminal, browser and Worker. Canonical replacement snapshots and strong revision preconditions preserve the owner's preview across concurrent sessions. A daily manifest orders actual residents and pairs visible slots after removals. Only explicit waves create inbox items. The route, schema, identity, rendering and scene fixtures are the interfaces for the three implementation lanes.

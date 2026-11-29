@@ -1,11 +1,18 @@
 # RepoGarden reality roadmap
 
-_Canonical product roadmap · updated 2026-11-28_
+_Canonical product roadmap · updated 2026-11-29_
 
 This is the repository-owned product plan. GitHub issues are evidence and
 execution records, not a second source of product priority.
 [`docs/legacy-not-ported.md`](docs/legacy-not-ported.md) is a migration
 inventory, not a recovery queue.
+
+## Optional shared garden · owner-selected milestone
+
+The invite beta lets two owners publish projects, meet in a daily meadow and exchange waves. Ordinary CLI sessions stay offline.
+Land the portable v1 contract first. Then build the Worker, browser meadow and Workbench publishing action in parallel against its fixtures.
+Integration acceptance requires a packed CLI publishing and withdrawing against a migrated local Worker, two browser profiles exchanging waves, and a removal and rollback rehearsal.
+M4 retains its own subtraction register and owner decision.
 
 ## Responsibility, beneficiary, and goal
 

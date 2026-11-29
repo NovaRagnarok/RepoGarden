@@ -50,7 +50,8 @@
     "README.md",
     "LICENSE",
     "SECURITY.md",
-    "THIRD_PARTY_NOTICES.md"
+    "THIRD_PARTY_NOTICES.md",
+    "!dist/world"
   ],
   "scripts": {
     "dev": "tsx src/cli.ts",
@@ -62,7 +63,17 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test --test-concurrency=1 src/__tests__/*.test.ts src/__tests__/*.test.tsx",
     "observe:tui": "./scripts/tui-observe.sh",
-    "gen:site-creatures": "tsx scripts/gen-site-creatures.ts"
+    "gen:site-creatures": "tsx scripts/gen-site-creatures.ts",
+    "world:typecheck": "tsc --noEmit -p web/tsconfig.json && tsc --noEmit -p worker/tsconfig.json",
+    "world:build": "vite build --config web/vite.config.ts && wrangler deploy --dry-run --config worker/wrangler.jsonc --outdir .world/worker",
+    "world:dev": "pnpm world:build && wrangler d1 migrations apply DB --local --config worker/wrangler.jsonc && wrangler dev --local --config worker/wrangler.jsonc",
+    "world:deploy": "wrangler d1 migrations apply DB --remote --config worker/wrangler.jsonc && wrangler deploy --config worker/wrangler.jsonc",
+    "world:test:contract": "node --import tsx --test tests/world/contract/*.test.ts",
+    "world:test:worker": "node --import tsx --test --test-concurrency=1 worker/tests/*.test.ts",
+    "world:test:web": "playwright test --config web/playwright.config.ts",
+    "world:test:integration": "playwright test --config tests/world/playwright.config.ts",
+    "world:test:pack": "node --import tsx --test tests/world/pack/*.test.ts",
+    "world:test": "pnpm world:test:contract && pnpm world:test:worker && pnpm world:build && pnpm world:test:web && pnpm world:test:integration"
   },
   "dependencies": {
     "chalk": "^5.6.2",
@@ -72,10 +83,15 @@
     "react": "^19.2.6"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "4.20260212.0",
+    "@playwright/test": "1.58.2",
     "@types/node": "^24.12.4",
     "@types/react": "^19.2.14",
+    "miniflare": "4.20260212.0",
     "tsc-alias": "^1.8.10",
     "tsx": "^4.22.0",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vite": "7.3.1",
+    "wrangler": "4.65.0"
   }
 }
