@@ -9,6 +9,10 @@ Garden shows one creature per project. Enter resumes the checkout behind
 the creature's activity. The Workbench names that checkout in the next
 move and lets the user switch which checkout to open or copy.
 
+The optional shared garden is built and merged (PRs #104–#110) and is
+ready to deploy as an invite beta. Nothing is deployed yet, and ordinary
+CLI sessions stay offline. No build run is active.
+
 ## Current state
 
 - PR #100 landed project identity, sticky home, read-through notes and
@@ -29,7 +33,7 @@ move and lets the user switch which checkout to open or copy.
 
 ## Single next action
 
-After integration merges, the release owner follows the [invite beta release checklist](worker/RUNBOOK.md#owner-release-checklist) to configure the service, run the removal drill and publish the approved npm beta.
+The release owner follows the [invite beta release checklist](worker/RUNBOOK.md#owner-release-checklist) to configure the service, run the removal drill and publish the approved npm beta.
 
 ## Definition of ON
 
@@ -46,6 +50,10 @@ The product-level threshold remains the [Usable threshold](BACKLOG.md#usable)
 for a fresh install, with providers off and no changes to scanned repositories.
 
 ## Blockers or waiting conditions
+
+- The invite beta waits on owner release actions: the Cloudflare account
+  and origin, D1 and Worker provisioning, the GitHub OAuth app, service
+  secrets, the hosted removal drill and an approved npm prerelease.
 
 - M4 needs the owner's subtraction decisions.
 - Issue #64 needs the owner to enable private vulnerability reporting or
