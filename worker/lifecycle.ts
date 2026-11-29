@@ -2,7 +2,7 @@ import { Context, empty, fail, guard, json, now, type Owner } from "./context";
 import { projection, sync } from "./inventory";
 import { isRepoId } from "../src/world/snapshot";
 
-export async function webhook(c: Context) {
+export async function webhook(c: Context, ctx: ExecutionContext) {
   const event = c.req.headers.get("x-github-event"),
     delivery = c.req.headers.get("x-github-delivery");
   const signature = c.req.headers
@@ -35,6 +35,7 @@ export async function webhook(c: Context) {
   const data = JSON.parse(new TextDecoder().decode(bytes));
   const ops = [c.sql("INSERT INTO deliveries VALUES(?)", delivery)];
   const id = data.installation?.id;
+  let reconcile = false;
   if (
     event === "github_app_authorization" &&
     data.action === "revoked" &&
@@ -69,21 +70,33 @@ export async function webhook(c: Context) {
         ),
         c.sql("DELETE FROM installations WHERE installation_id=?", id),
       );
-    if (
-      event === "installation" &&
-      ["suspend", "unsuspend"].includes(data.action)
-    ) {
+    if (event === "installation" && data.action === "suspend") {
       ops.push(
         c.sql(
-          "UPDATE installations SET suspended=?,generation=generation+1,lease=NULL,lease_until=0,due_at=0 WHERE installation_id=?",
-          data.action === "suspend" ? 1 : 2,
+          "UPDATE installations SET suspended=1,generation=generation+1,due_at=CASE WHEN failures=0 THEN 0 ELSE due_at END WHERE installation_id=?",
+          id,
+        ),
+        c.sql("DELETE FROM creatures WHERE garden_id=" + binding, id),
+      );
+    }
+    const installationChanged =
+      event === "installation" &&
+      ["created", "unsuspend", "new_permissions_accepted"].includes(
+        data.action,
+      );
+    const repositoriesChanged =
+      event === "repository" || event === "installation_repositories";
+    reconcile = installationChanged || repositoriesChanged;
+    if (reconcile)
+      ops.push(
+        c.sql(
+          `UPDATE installations SET suspended=CASE WHEN ? THEN 2 ELSE suspended END,
+          generation=generation+1,due_at=CASE WHEN failures=0 THEN 0 ELSE due_at END WHERE installation_id=?`,
+          Number(installationChanged && data.action === "unsuspend"),
           id,
         ),
       );
-      if (data.action === "suspend")
-        ops.push(c.sql("DELETE FROM creatures WHERE garden_id=" + binding, id));
-    }
-    if (event === "repository" || event === "installation_repositories") {
+    if (repositoriesChanged) {
       if (
         event === "repository" &&
         data.repository?.private === true &&
@@ -102,12 +115,6 @@ export async function webhook(c: Context) {
         ["deleted", "transferred"].includes(data.action)
           ? [data.repository?.id]
           : (data.repositories_removed ?? []).map((r: { id: number }) => r.id);
-      ops.push(
-        c.sql(
-          "UPDATE installations SET generation=generation+1,lease=NULL,lease_until=0,due_at=0 WHERE installation_id=?",
-          id,
-        ),
-      );
       ops.push(
         c.sql(
           `UPDATE tracked_repos SET selected=0 WHERE garden_id=${binding} AND repo_id IN (SELECT value FROM json_each(?))`,
@@ -134,7 +141,9 @@ export async function webhook(c: Context) {
     await c.env.DB.batch(ops);
   } catch (e) {
     if (!String(e).includes("deliveries.id")) throw e;
+    return empty();
   }
+  if (reconcile) ctx.waitUntil(sync(c, id));
   return empty();
 }
 
@@ -220,10 +229,10 @@ export async function manage(c: Context, owner: Owner) {
 export async function poll(c: Context) {
   const due = await c
     .sql(
-      "SELECT garden_id FROM installations WHERE lease_until<=? AND due_at<=? ORDER BY due_at LIMIT 20",
+      "SELECT installation_id FROM installations WHERE lease_until<=? AND due_at<=? ORDER BY due_at LIMIT 20",
       now(),
       now(),
     )
-    .all<{ garden_id: string }>();
-  await Promise.all(due.results.map((r) => sync(c, r.garden_id)));
+    .all<{ installation_id: number }>();
+  await Promise.all(due.results.map((r) => sync(c, r.installation_id, true)));
 }

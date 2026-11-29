@@ -1,5 +1,5 @@
 import test from "node:test";
-import {Response as WorkerResponse} from "miniflare";
+import { Response as WorkerResponse } from "miniflare";
 import assert from "node:assert/strict";
 import { createHash, createHmac, generateKeyPairSync } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -7,6 +7,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { setTimeout } from "node:timers/promises";
 import { serve } from "./serve.mjs";
 
 test("host serves the migrated Worker, its assets and its midnight handler", async (t) => {
@@ -48,14 +49,30 @@ test("host serves the migrated Worker, its assets and its midnight handler", asy
   );
   const waiting = Promise.withResolvers(),
     release = Promise.withResolvers();
-  const host = await serve(env, async () => {
+  let repositories = [];
+  let beforeListing = async () => {
     waiting.resolve();
     await release.promise;
-    return WorkerResponse.json({
-      total_count: 0,
-      repositories: [],
-      token: "fixture",
-    });
+  };
+  const host = await serve(env, async (request) => {
+    switch (new URL(request.url).pathname) {
+      case "/app/installations/117":
+        return WorkerResponse.json({
+          id: 117,
+          app_id: 123,
+          account: { id: 17, type: "User" },
+        });
+      case "/app/installations/117/access_tokens":
+        return WorkerResponse.json({ token: "fixture" });
+      case "/installation/repositories":
+        await beforeListing();
+        return WorkerResponse.json({
+          total_count: repositories.length,
+          repositories,
+        });
+      default:
+        throw Error("Unexpected provider route");
+    }
   });
   try {
     const path = (await readdir(dir, { recursive: true })).find((p) =>
@@ -135,6 +152,42 @@ test("host serves the migrated Worker, its assets and its midnight handler", asy
       release.resolve();
       await poll;
     }
+
+    await t.test(
+      "a signed webhook sync completes after the HTTP response",
+      async () => {
+        db.exec("INSERT INTO invites VALUES(17)");
+        repositories = [
+          { id: 71, owner: { id: 17 }, private: true, visibility: "private" },
+        ];
+        const finish = Promise.withResolvers();
+        beforeListing = () => finish.promise;
+        const body = JSON.stringify({
+          action: "added",
+          installation: { id: 117 },
+          repositories_added: repositories,
+        });
+        const imported = db.prepare(
+          "SELECT repo_id FROM tracked_repos JOIN creatures USING(seed)",
+        );
+        try {
+          const response = await send(body, {
+            "x-github-event": "installation_repositories",
+            "x-github-delivery": "selection-change",
+            "x-hub-signature-256":
+              "sha256=" +
+              createHmac("sha256", "fixture").update(body).digest("hex"),
+          });
+          assert.equal(response.status, 204);
+          assert.equal(imported.get(), undefined);
+        } finally {
+          finish.resolve();
+        }
+        for (let attempt = 0; attempt < 250 && !imported.get(); attempt++)
+          await setTimeout(20);
+        assert.equal(imported.get()?.repo_id, 71);
+      },
+    );
   } finally {
     await host.close();
   }
