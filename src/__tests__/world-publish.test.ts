@@ -22,6 +22,7 @@ import {
   backup,
   chosenFile,
   restore,
+  verifyBackupDacl,
   secret,
   select,
 } from "../lib/world-publish/storage";
@@ -241,4 +242,15 @@ test("world-mood-window freezes at Monday UTC with a one-day delay and respects 
   const seed = "a".repeat(64);
   const initial = await weeklyMood(dir, seed, scan.project!.key, path, now);
   assert.equal(await weeklyMood(dir, seed, scan.project!.key, "missing", now), initial);
+});
+
+test("Windows backup restore requires a protected DACL with only explicit user grants", () => {
+  const user = "S-1-5-21-123-456-789-1001";
+  const check = (dacl: string) => verifyBackupDacl(Buffer.from("\ufeffbackup\r\n" + dacl + "\r\n", "utf16le"), user);
+  const allow = "(A;;FA;;;" + user + ")";
+  check("D:PAI(D;;FW;;;WD)" + allow);
+  assert.throws(() => check("D:P" + allow + "(A;;FR;;;WD)"), /other accounts/);
+  for (const dacl of ["D:AI" + allow, "D:P" + allow + "(D;ID;FW;;;WD)", "D:P(D;;FW;;;WD)", "D:P" + allow + "garbage", "D:NO_ACCESS_CONTROL"]) {
+    assert.throws(() => check(dacl), /verify/);
+  }
 });

@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   chmodSync,
@@ -8,6 +8,7 @@ import {
   fstatSync,
   linkSync,
   mkdirSync,
+  mkdtempSync,
   openSync,
   readFileSync,
   realpathSync,
@@ -15,7 +16,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { isGardenId, routes, type ResponseBody } from "../../world/http";
 
@@ -47,7 +48,7 @@ export function gardenDir(origin: string, gardenId: string) {
 // NTFS uses ACLs. Set the ACL on the empty staging file before writing private bytes.
 let ownerSid: string | undefined;
 function windowsOwner() {
-  ownerSid ??= execFileSync("whoami.exe", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8" }).match(
+  ownerSid ??= execFileSync("whoami.exe", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", timeout: 30000 }).match(
     /S-1-[0-9-]+/,
   )?.[0];
   if (!ownerSid) throw Error("Could not identify the Windows account.");
@@ -55,38 +56,38 @@ function windowsOwner() {
 }
 export class BackupPermissionError extends Error {}
 
-function checkBackupAcl(path: string) {
-  // An elevated token can create group-owned files. The DACL still has to
-  // grant access exclusively to the user SID that atomic() granted below.
-  const command = `
-    $ErrorActionPreference = 'Stop'
-    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-    $acl = [System.IO.File]::GetAccessControl($env:RG_BACKUP_FILE)
-    $sid = [Security.Principal.SecurityIdentifier]
-    $owner = $acl.GetOwner($sid).Value
-    if ($owner -ne $identity.User.Value -and $owner -ne $identity.Owner.Value) { exit 2 }
-    $userGrant = $false
-    foreach ($ace in $acl.GetAccessRules($true, $true, $sid)) {
-      if ($ace.AccessControlType -eq 'Allow') {
-        if ($ace.IdentityReference.Value -ne $identity.User.Value) { exit 3 }
-        $userGrant = $true
-      }
-    }
-    if (-not $userGrant) { exit 4 }
-  `;
-  // Windows PowerShell 5.1 must discover its own modules when launched from pwsh.
-  const env: NodeJS.ProcessEnv = { ...process.env, RG_BACKUP_FILE: path };
-  for (const key of Object.keys(env)) {
-    if (key.toLowerCase() === "psmodulepath") delete env[key];
+// icacls /save records the DACL, which controls read access. It carries no file owner.
+export function verifyBackupDacl(saved: Buffer, userSid: string) {
+  const lines = saved.toString("utf16le").trimEnd().split(/\r?\n/);
+  const dacl = lines.length === 2 && /^D:((?:P|AI|AR)*)((?:\([^()]*\))*)$/.exec(lines[1]);
+  const invalid = "Couldn’t verify this backup file’s private permissions.";
+  if (!dacl || !dacl[1].includes("P")) throw new BackupPermissionError(invalid);
+  let userGrant = false;
+  for (const entry of dacl[2].matchAll(/\(([^()]*)\)/g)) {
+    const fields = entry[1].split(";");
+    const [type, flags, rights, , , sid] = fields;
+    if (fields.length !== 6 || !rights || !sid || flags.includes("ID"))
+      throw new BackupPermissionError(invalid);
+    if (type === "D" || type === "OD") continue;
+    if (type !== "A" && type !== "OA") throw new BackupPermissionError(invalid);
+    if (sid !== userSid) throw new BackupPermissionError("This backup file grants access to other accounts.");
+    userGrant = true;
   }
-  const { status } = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
-    env,
-    stdio: "ignore",
-    timeout: 10000,
-  });
-  if (status === 2) throw new BackupPermissionError("This backup file has a different owner.");
-  if (status === 3) throw new BackupPermissionError("This backup file grants access to other accounts.");
-  if (status !== 0) throw new BackupPermissionError("Couldn’t verify this backup file’s private permissions.");
+  if (!userGrant) throw new BackupPermissionError(invalid);
+}
+
+function checkBackupAcl(path: string) {
+  const dir = mkdtempSync(join(tmpdir(), "repogarden-acl-"));
+  const file = join(dir, "backup.acl");
+  try {
+    execFileSync("icacls.exe", [path, "/save", file], { stdio: "ignore", timeout: 30000 });
+    verifyBackupDacl(readFileSync(file), windowsOwner());
+  } catch (error) {
+    if (error instanceof BackupPermissionError) throw error;
+    throw new BackupPermissionError("Couldn’t read this backup file’s Windows permissions.");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 export function atomic(path: string, bytes: string | Buffer, replace = true) {
   const temp = join(dirname(path), "." + randomUUID());
@@ -96,7 +97,7 @@ export function atomic(path: string, bytes: string | Buffer, replace = true) {
       if (process.platform === "win32") {
         execFileSync("icacls.exe", [temp, "/inheritance:r", "/grant:r", "*" + windowsOwner() + ":F"], {
           stdio: "ignore",
-          timeout: 10000,
+          timeout: 30000,
         });
       } else chmodSync(temp, 0o600);
       writeFileSync(fd, bytes);
