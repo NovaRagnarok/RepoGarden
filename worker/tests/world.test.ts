@@ -110,6 +110,14 @@ test("world-public-link", async (t) => {
       },
     );
   const proof = await check();
+  const [payload, signature] = proof.proof.split(".");
+  for (const invalid of [
+    signature.slice(1),
+    "g" + signature.slice(1),
+    (signature[0] === "0" ? "1" : "0") + signature.slice(1),
+  ]) {
+    await error(await put(payload + "." + invalid), "link_unverified");
+  }
   f.stub.full_name = "example/renamed";
   await error(await put(proof.proof), "link_unverified");
   assert.equal((await put((await check()).proof)).status, 200);
@@ -361,6 +369,14 @@ test("mode changes during a publish roll back revision, roster and quota", async
 });
 test("world-operations errors and admin routes complete the HTTP fixture", async (t) => {
   const f = await fixture(t);
+  for (const candidate of ["", "Bearer x", "Bearer operat0r"]) {
+    const headers = candidate ? { Authorization: candidate } : {};
+    await error(
+      await f.request("/v1/admin/mode", "GET", undefined, headers),
+      "unauthenticated",
+    );
+  }
+
   await f.mode("open");
   assert.equal(
     (await f.request("/v1/admin/mode", "GET", undefined, f.operator)).status,
@@ -520,12 +536,8 @@ test("daily freeze serves the 49-resident membership vector", async (t) => {
   const vector = membership.cases.find((row) => row.n === 49)!;
   const residents = membership.residents.slice(0, vector.n);
   const owners = [...new Set(residents.map((r) => r.gardenId))];
+  for (const [i, id] of owners.entries()) await f.seedOwner(id, i + 1);
   await f.db.batch([
-    ...owners.map((id, index) =>
-      f.db
-        .prepare("INSERT INTO gardens(id,github_id) VALUES(?,?)")
-        .bind(id, index + 1),
-    ),
     ...residents.map((r) =>
       f.db
         .prepare("INSERT INTO creatures VALUES(?,?,?,NULL)")
@@ -543,6 +555,41 @@ test("daily freeze serves the 49-resident membership vector", async (t) => {
     }),
   );
   assert.deepEqual(outputs, vector.buckets);
+  const bucketZero = new Set(vector.buckets[0]);
+  const bucket = async (index: number) => {
+    const response = await f.request("/v1/meadow?bucket=" + index);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  for (const base of [0, 1]) {
+    for (const id of owners) {
+      const keep =
+        base === 0
+          ? residents
+              .filter(
+                (r) =>
+                  r.gardenId === id && bucketZero.has(parseInt(r.seed, 16)),
+              )
+              .map(({ seed, mood }) => ({ seed, mood }))
+          : [];
+      const response = await f.request(
+        "/v1/me/snapshot",
+        "PUT",
+        snapshot(keep),
+        { Authorization: "Bearer " + id, "If-Match": '"' + base + '"' },
+      );
+      assert.equal(response.status, 200);
+    }
+    assert.deepEqual((await bucket(1)).residents, []);
+    assert.equal((await bucket(1)).bucketCount, 2);
+    assert.equal(
+      (await bucket(0)).residents.length,
+      base === 0 ? bucketZero.size : 0,
+    );
+  }
+  f.clock.ms += 86400000;
+  assert.equal((await bucket(0)).bucketCount, 0);
+  await error(await f.request("/v1/meadow?bucket=1"), "not_found");
 });
 
 test("malformed UTF-8 fails before report validation", async (t) => {

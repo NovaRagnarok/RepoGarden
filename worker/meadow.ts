@@ -81,7 +81,11 @@ export async function rollover(c: Context) {
       );
     }
     batch.push(
-      c.sql("UPDATE settings SET manifest_day=?", day),
+      c.sql(
+        "UPDATE settings SET manifest_day=?, manifest_bucket_count=?",
+        day,
+        buckets.length,
+      ),
       c.sql("DELETE FROM limits WHERE window_start<?", now() - 86400),
     );
     for (const table of ["credentials", "pairings", "oauth_states"])
@@ -99,16 +103,17 @@ export async function rollover(c: Context) {
     }
   }
 }
-export async function meadow(c: Context, day: string, viewer: string | null) {
+export async function meadow(
+  c: Context,
+  day: string,
+  viewer: string | null,
+): Promise<Response> {
   const raw = c.url.searchParams.get("bucket") ?? "0",
     bucket = Number(raw);
   if (!/^\d+$/.test(raw) || !Number.isSafeInteger(bucket))
     fail("invalid_request");
   const [count, slots, warm] = await c.env.DB.batch<Record<string, unknown>>([
-    c.sql(
-      "SELECT COALESCE(MAX(bucket)+1,0) n FROM manifest_members WHERE day=?",
-      day,
-    ),
+    c.sql("SELECT manifest_day,manifest_bucket_count FROM settings WHERE id=1"),
     c.sql(
       `SELECT garden_id gardenId,seed,mood FROM manifest_members WHERE day=?1 AND bucket=?2 AND ${visible("garden_id", "?3")} ORDER BY slot`,
       day,
@@ -121,7 +126,10 @@ export async function meadow(c: Context, day: string, viewer: string | null) {
       bucket,
     ),
   ]);
-  const bucketCount = Number(count.results[0].n);
+  const active = count.results[0];
+  if (typeof active.manifest_day === "string" && active.manifest_day !== day)
+    return meadow(c, active.manifest_day, viewer);
+  const bucketCount = Number(active.manifest_bucket_count);
   if (bucket >= Math.max(1, bucketCount)) fail("not_found");
   const seeds = new Set(slots.results.map((r) => r.seed));
   return json({

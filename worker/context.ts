@@ -39,10 +39,9 @@ export const base64 = (bytes: ArrayBuffer) =>
     .replace(/=+$/, "");
 export const token = () =>
   base64(crypto.getRandomValues(new Uint8Array(32)).buffer);
-export const digest = async (value: string) =>
-  base64(
-    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)),
-  );
+export const sha256 = (value: string) =>
+  crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+export const digest = async (value: string) => base64(await sha256(value));
 export const now = () => Math.floor(Date.now() / 1000);
 
 export class Context {

@@ -7,6 +7,7 @@ import {
   fail,
   json,
   redirect,
+  sha256,
   visible,
   type Env,
 } from "./context";
@@ -17,11 +18,13 @@ import { publish } from "./publish";
 import { social } from "./social";
 
 async function admin(c: Context) {
-  if (
-    !c.env.OPERATOR_TOKEN ||
-    c.req.headers.get("Authorization") !== "Bearer " + c.env.OPERATOR_TOKEN
-  )
-    fail("unauthenticated");
+  const presented = c.req.headers.get("Authorization");
+  if (!c.env.OPERATOR_TOKEN || !presented) fail("unauthenticated");
+  const [actual, expected] = await Promise.all([
+    sha256(presented),
+    sha256("Bearer " + c.env.OPERATOR_TOKEN),
+  ]);
+  if (!crypto.subtle.timingSafeEqual(actual, expected)) fail("unauthenticated");
   const path = c.url.pathname,
     method = c.req.method;
   if (path === "/v1/admin/mode") {
