@@ -84,7 +84,7 @@ for (const width of [360, 1280]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       const screenshots = process.env.WORLD_HABITAT_SCREENSHOTS;
       if (screenshots) await page.screenshot({ path: screenshots + `/${label}-${width}.png`, fullPage: true });
-      const creature = scene.getByRole("button", { name: firstName, exact: true });
+      const creature = scene.locator(".habitat-stage").getByRole("button", { name: firstName, exact: true });
       const box = (await creature.boundingBox())!;
       expect(box.width).toBeGreaterThanOrEqual(44);
       expect(box.height).toBeGreaterThanOrEqual(44);
@@ -97,8 +97,12 @@ for (const width of [360, 1280]) {
           await expect(scene.locator(".habitat-card")).toContainText(status);
         }
       }
-      await scene.locator(".habitat-roster summary").click();
-      await expect(scene.getByRole("listitem")).toHaveCount(projects.length);
+      const disclosure = scene.locator(".habitat-roster summary");
+      await expect(scene.locator(".habitat-roster").getByRole("listitem")).toHaveCount(projects.length);
+      await disclosure.click();
+      await expect(scene.locator(".habitat-roster").getByRole("listitem")).toHaveCount(0);
+      await disclosure.click();
+      await expect(scene.locator(".habitat-roster").getByRole("listitem")).toHaveCount(projects.length);
     }
   });
 }

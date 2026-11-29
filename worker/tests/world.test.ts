@@ -8,6 +8,13 @@ test("world-operations and wave inbox", async (t) => {
   const f = await fixture(t);
   await error(await f.request("/"), "closed");
   await error(await f.request("/assets/fixture.js"), "closed");
+  await error(await f.request("/assets/fixture.ttf"), "closed");
+  const ownerAccess = await f.request("/owner");
+  assert.equal(ownerAccess.status, 200);
+  assert.match(ownerAccess.headers.get("content-type")!, /text\/html/);
+  const form = await ownerAccess.text();
+  assert.match(form, /<form method="post" action="\/auth\/github\/start">/);
+  assert.doesNotMatch(form, /(?:src=|href="\/assets|url\()/);
   await f.mode("open");
   const empty = await (await f.request("/v1/meadow")).json();
   assert.deepEqual({ ...empty, day: manifest.empty.day }, manifest.empty);

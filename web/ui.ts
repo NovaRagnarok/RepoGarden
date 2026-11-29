@@ -7,6 +7,18 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, ...children: (
   return node;
 }
 
+export function contentColumn(...children: Node[]) {
+  const column = el("div", ...children);
+  column.className = "below-scene";
+  return column;
+}
+
+export function pagePlate(...children: Node[]) {
+  const plate = el("section", ...children);
+  plate.className = "page-plate plate";
+  return contentColumn(plate);
+}
+
 export function link(label: string, href: string) {
   const a = el("a", label);
   a.href = href;
@@ -26,7 +38,7 @@ export function note(message = "") {
 export function banner(mode: string | null) {
   if (mode !== "closed" && mode !== "read_only") return document.createDocumentFragment();
   const p = note(explanation(new ContractError(mode)));
-  p.className = "banner";
+  p.className = "banner plate";
   return p;
 }
 

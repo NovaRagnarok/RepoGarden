@@ -1,32 +1,36 @@
 import "./styles.css";
 import { ContractError, isGardenId } from "../src/world";
+import { creaturePortrait } from "./art";
 import { explanation, request, ResponseError } from "./api";
 import { gardenPage } from "./garden";
 import { meadowHabitat } from "./habitat";
 import { ownerPage } from "./owner";
-import { banner, el, link, note } from "./ui";
+import { banner, el, link, note, pagePlate } from "./ui";
 
 async function meadowPage() {
   const bucket = new URLSearchParams(location.search).get("bucket");
   if (bucket !== null && !/^(0|[1-9]\d*)$/.test(bucket)) throw new ContractError("invalid_request");
   const { data, mode } = await request("GET /v1/meadow", "/v1/meadow" + (bucket === null ? "" : "?bucket=" + bucket));
   if (mode === "closed") throw new ContractError("closed");
-  const section = el("section", el("h1", "The meadow"), banner(mode));
-  section.append(await meadowHabitat(data));
+  const scene = await meadowHabitat(data);
+  const details = el("section");
+  details.className = "meadow-details plate";
   if (!data.residents.length) {
-    section.append(el("h2", "A quiet meadow"), el("p", data.bucketCount
+    details.append(el("h2", "A quiet meadow"), el("p", data.bucketCount
       ? "There are no creatures in this clearing today."
       : "No creatures in the meadow yet."));
   }
-  section.append(link("Your garden", "/owner"));
+  details.append(link("Your garden", "/owner"));
   if (data.bucketCount > 1) {
     const nav = el("nav");
+    nav.className = "clearings";
     nav.setAttribute("aria-label", "Clearings");
     if (data.bucket > 0) nav.append(link("Previous clearing", "/?bucket=" + (data.bucket - 1)));
     if (data.bucket + 1 < data.bucketCount) nav.append(link("Next clearing", "/?bucket=" + (data.bucket + 1)));
-    section.append(nav);
+    details.append(nav);
   }
-  return section;
+  scene.setContent(el("h1", "The meadow"), banner(mode), details);
+  return scene;
 }
 
 async function page() {
@@ -39,12 +43,20 @@ async function page() {
 }
 
 const main = document.querySelector("main")!;
+const mark = el("span", creaturePortrait("ca".padStart(64, "0")).canvas);
+mark.className = "portrait";
+mark.setAttribute("aria-hidden", "true");
+document.querySelector(".brand")!.prepend(mark);
+const [, meadowNav, ownerNav] = document.querySelectorAll("header nav a");
+if (location.pathname === "/") meadowNav.setAttribute("aria-current", "page");
+if (location.pathname === "/owner") ownerNav.setAttribute("aria-current", "page");
+if (location.pathname === "/") main.dataset.route = "meadow";
 let generation = 0;
 let expiry: number;
 function clear() {
   generation++;
   clearTimeout(expiry);
-  main.replaceChildren(note("Opening the garden…"));
+  main.replaceChildren(pagePlate(note("Opening the garden…")));
   document.title = "Shared garden · RepoGarden";
 }
 
@@ -61,10 +73,15 @@ async function refresh() {
     if (generation !== current) return;
     const mode = error instanceof ResponseError ? error.mode : null;
     const code = error instanceof ContractError ? error.code : null;
-    main.replaceChildren(el("h1", "Shared garden"));
-    if (mode && mode !== code) main.append(banner(mode));
-    main.append(note(explanation(error)), link("Try again", location.href));
-    if (mode === "closed" || code === "closed") main.append(link("Owner access", "/owner"));
+    const links = el("div", link("Try again", location.href));
+    links.className = "status-links";
+    if (mode === "closed" || code === "closed") links.append(link("Owner access", "/owner"));
+    main.replaceChildren(pagePlate(
+      el("h1", "Shared garden"),
+      ...(mode && mode !== code ? [banner(mode)] : []),
+      note(explanation(error)),
+      links,
+    ));
   }
 }
 

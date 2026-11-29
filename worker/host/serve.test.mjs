@@ -88,9 +88,9 @@ test("host serves the migrated Worker, its assets and its midnight handler", asy
 
     const call = (path, options) =>
       fetch("http://127.0.0.1:" + host.port + path, options);
-    const asset =
-      "/assets/" +
-      (await readdir(".world/web/assets")).find((p) => p.endsWith(".css"));
+    const assets = await readdir(".world/web/assets");
+    const asset = "/assets/" + assets.find((file) => file.endsWith(".css"));
+    const fonts = assets.filter((file) => file.endsWith(".ttf"));
     const closed = await call("/v1/meadow");
     assert.equal(closed.status, 503);
     assert.equal(closed.headers.get("World-Mode"), "closed");
@@ -108,6 +108,15 @@ test("host serves the migrated Worker, its assets and its midnight handler", asy
     const css = await call(asset);
     assert.equal(css.status, 200);
     assert.match(css.headers.get("content-type"), /text\/css/);
+    const cssText = await css.text();
+    assert.equal(fonts.length, 2);
+    for (const font of fonts) {
+      assert.ok(cssText.includes("/assets/" + font));
+      const response = await call("/assets/" + font);
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("content-type"), /^font\/ttf\b/);
+      assert.ok((await response.arrayBuffer()).byteLength > 0);
+    }
     const payload = '{  "zen" : "hello" }';
     const signature =
       "sha256=" + createHmac("sha256", "fixture").update(payload).digest("hex");

@@ -1,11 +1,9 @@
-import { encounter, pairResidents, worldName, worldPortrait } from "../src/world";
+import { encounter, pairResidents, worldName } from "../src/world";
 import type { Manifest } from "../src/world";
 import layouts from "../tests/world/fixtures/scenes.json" with { type: "json" };
-import { habitatProp, landscape, paintLandscape } from "./art";
+import { creaturePortrait, habitatProp, landscape, paintLandscape } from "./art";
 import { habitatLayout, habitatPosition, type Facing, type HabitatGroup, type Point } from "./habitat-motion";
-import { el, gardenLink, link } from "./ui";
-
-const SCALE = 2;
+import { contentColumn, el, gardenLink, link } from "./ui";
 
 type Creature = {
   seed: string;
@@ -29,25 +27,14 @@ class WorldPortrait extends HTMLElement {
   private previous?: boolean;
 
   setCreature(creature: Creature) {
-    const canvas = el("canvas");
-    canvas.width = 24;
-    canvas.height = 12;
+    const { canvas, paint } = creaturePortrait(creature.seed);
     canvas.setAttribute("role", "img");
     canvas.setAttribute("aria-label", creature.name);
     this.dataset.seed = creature.seed;
     this.append(canvas);
-
-    const ctx = canvas.getContext("2d")!;
-    const { frameA, frameB, rgb } = worldPortrait(creature.seed);
-    this.paintFrame = second => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = rgb;
-      const frame = second ? frameB : frameA;
-      frame.forEach((row, y) => row.forEach((on, x) => {
-        if (on) ctx.fillRect(x, y, 1, 1);
-      }));
-    };
-    this.showFrame(false);
+    this.paintFrame = paint;
+    this.previous = false;
+    return canvas;
   }
 
   showFrame(second: boolean) {
@@ -58,8 +45,8 @@ class WorldPortrait extends HTMLElement {
 }
 customElements.define("world-portrait", WorldPortrait);
 
-function place(node: HTMLElement, point: Point) {
-  const transform = `translate(${point.x * SCALE}px, ${point.y * SCALE}px)`;
+function place(node: HTMLElement, point: Point, scale: number) {
+  const transform = `translate(${point.x * scale}px, ${point.y * scale}px)`;
   if (node.style.transform !== transform) node.style.transform = transform;
 }
 
@@ -68,33 +55,46 @@ class HabitatScene extends HTMLElement {
   private stage = el("div", this.ground);
   private card = el("div");
   private roster = el("details");
+  private zoom = matchMedia("(min-width: 800px)");
+  private viewportChanged = () => this.layout();
   private motion = matchMedia("(prefers-reduced-motion: reduce)");
   private resize = new ResizeObserver(() => this.layout());
   private frame = 0;
   private idleStart = 0;
   private width = 0;
+  private scale = 0;
+  private inset = 0;
   private plan = habitatLayout([], 164);
   private groups: HabitatGroup[] = [];
-  private actors = new Map<string, { button: HTMLButtonElement; sprite: WorldPortrait; creature: Creature }>();
+  private actors = new Map<string, { button: HTMLButtonElement; rosterButton: HTMLButtonElement; sprite: WorldPortrait; creature: Creature }>();
   private props: { stamp: HTMLCanvasElement; anchor: string; x: number; y: number; wave: boolean }[] = [];
   private meetings = new Map<string, Meeting>();
   private selected?: string;
+  private returnFocus?: HTMLButtonElement;
+
+  setContent(heading: HTMLHeadingElement, beforeRoster?: Node, afterRoster?: Node) {
+    heading.className = "title-plate plate";
+    this.append(this.stage, contentColumn(
+      heading, ...(beforeRoster ? [beforeRoster] : []), this.roster, ...(afterRoster ? [afterRoster] : []),
+    ));
+  }
 
   connectedCallback() {
     this.stage.className = "habitat-stage";
     this.card.className = "habitat-card";
     this.card.id = "creature-details";
     this.card.hidden = true;
-    this.roster.className = "habitat-roster";
-    this.append(this.stage, this.roster);
+    this.roster.className = "habitat-roster roster";
     this.stage.onclick = event => { if (event.target === this.ground) this.dismiss(); };
-    this.stage.onkeydown = event => {
+    this.onkeydown = event => {
       if (event.key !== "Escape" || !this.selected) return;
-      this.actors.get(this.selected)?.button.focus();
+      const trigger = this.returnFocus ?? this.actors.get(this.selected)?.button;
+      trigger?.focus({ preventScroll: !this.returnFocus });
       this.dismiss();
       event.stopPropagation();
     };
     this.resize.observe(this.stage);
+    window.addEventListener("resize", this.viewportChanged);
     this.motion.addEventListener("change", this.resume);
     document.addEventListener("visibilitychange", this.resume);
     this.layout();
@@ -103,6 +103,7 @@ class HabitatScene extends HTMLElement {
 
   disconnectedCallback() {
     this.resize.disconnect();
+    window.removeEventListener("resize", this.viewportChanged);
     this.motion.removeEventListener("change", this.resume);
     document.removeEventListener("visibilitychange", this.resume);
     cancelAnimationFrame(this.frame);
@@ -141,10 +142,10 @@ class HabitatScene extends HTMLElement {
 
     const list = el("ul");
     for (const creature of creatures) {
-      const { seed, name, state, status, gardenId, control } = creature;
+      const { seed, name, state, status } = creature;
       if (!this.meetings.has(seed)) this.groups.push({ seeds: [seed], edge: state === "hidden" || state === "waiting" ? true : undefined });
       const sprite = new WorldPortrait();
-      sprite.setCreature(creature);
+      const spriteCanvas = sprite.setCreature(creature);
       const button = el("button", sprite);
       button.type = "button";
       button.className = "habitat-actor";
@@ -153,27 +154,51 @@ class HabitatScene extends HTMLElement {
       button.setAttribute("aria-expanded", "false");
       button.setAttribute("aria-controls", "creature-details");
       button.onfocus = button.onclick = () => this.select(seed);
-      this.actors.set(seed, { button, sprite, creature });
       this.stage.append(button);
 
-      const row = el("li", el("strong", name));
-      if (status) row.append(el("span", status));
-      if (gardenId) row.append(gardenLink(gardenId));
-      if (control) row.append(control);
-      list.append(row);
+      const caption = el("span", el("strong", name));
+      if (state && state !== "visiting" && status) caption.append(el("span", status));
+      const stillPortrait = el("canvas");
+      stillPortrait.width = spriteCanvas.width;
+      stillPortrait.height = spriteCanvas.height;
+      stillPortrait.getContext("2d")!.drawImage(spriteCanvas, 0, 0);
+      const portrait = el("span", stillPortrait);
+      portrait.className = "portrait";
+      portrait.setAttribute("aria-hidden", "true");
+      const rosterButton = el("button", portrait, caption);
+      rosterButton.type = "button";
+      rosterButton.setAttribute("aria-expanded", "false");
+      rosterButton.setAttribute("aria-controls", "creature-details");
+      rosterButton.onclick = () => {
+        button.focus();
+        this.select(seed);
+        this.returnFocus = rosterButton;
+        this.card.scrollIntoView({ block: "nearest" });
+      };
+      this.actors.set(seed, { button, rosterButton, sprite, creature });
+      list.append(el("li", rosterButton));
     }
-    this.roster.replaceChildren(el("summary", `Creatures (${creatures.length})`), list);
+    if (!this.roster.firstChild) this.roster.open = true;
+    this.roster.replaceChildren(el("summary", "Creatures ", el("span", `(${creatures.length})`)), list);
     this.roster.hidden = !creatures.length;
     this.layout(true);
   }
 
   private layout(force = false) {
-    const width = Math.floor(this.stage.clientWidth / SCALE);
-    if (!width || (!force && width === this.width)) return;
+    const scale = this.zoom.matches ? 3 : 2;
+    const width = Math.ceil(this.stage.clientWidth / scale);
+    if (!width) return;
+    const planChanged = force || width !== this.width;
+    if (planChanged) this.plan = habitatLayout(this.groups, width);
+    const inset = Math.max(0, Math.round(innerHeight * 0.65 / scale) - this.plan.height);
+    if (!planChanged && scale === this.scale && inset === this.inset) return;
     this.width = width;
-    this.plan = habitatLayout(this.groups, this.width);
-    paintLandscape(this.ground, this.width, this.plan.height);
-    this.ground.style.width = `${this.width * SCALE}px`;
+    this.scale = scale;
+    this.inset = inset;
+    paintLandscape(this.ground, width, this.plan.height, inset);
+    this.ground.style.width = `${width * scale}px`;
+    this.stage.style.setProperty("--zoom", `${scale}px`);
+    this.stage.style.setProperty("--scene-inset", `${inset * scale}px`);
     this.stage.style.setProperty("--habitat-foreground", String(this.plan.height + 1));
     this.draw(performance.now());
     if (this.selected) this.anchorCard(this.selected);
@@ -187,7 +212,7 @@ class HabitatScene extends HTMLElement {
     for (const [seed, route] of this.plan.routes) {
       const actor = this.actors.get(seed)!;
       const point = habitatPosition(route, time, still);
-      place(actor.button, point);
+      place(actor.button, point, this.scale);
       const depth = String(point.y);
       if (actor.button.style.zIndex !== depth) actor.button.style.zIndex = depth;
       if (actor.sprite.dataset.facing !== point.facing) actor.sprite.dataset.facing = point.facing;
@@ -196,7 +221,7 @@ class HabitatScene extends HTMLElement {
     for (const { stamp, anchor, x, y, wave } of this.props) {
       const spot = wave ? habitatPosition(this.plan.routes.get(anchor)!, time, still) : this.plan.meetingSpots.get(anchor)!;
       stamp.hidden = wave && !still && !("meeting" in spot && spot.meeting);
-      if (!stamp.hidden) place(stamp, { x: spot.x + x, y: spot.y + y });
+      if (!stamp.hidden) place(stamp, { x: spot.x + x, y: spot.y + y }, this.scale);
     }
   };
 
@@ -214,8 +239,13 @@ class HabitatScene extends HTMLElement {
   };
 
   private dismiss() {
-    if (this.selected) this.actors.get(this.selected)?.button.setAttribute("aria-expanded", "false");
+    if (this.selected) {
+      const { button, rosterButton } = this.actors.get(this.selected)!;
+      button.setAttribute("aria-expanded", "false");
+      rosterButton.setAttribute("aria-expanded", "false");
+    }
     this.selected = undefined;
+    this.returnFocus = undefined;
     this.card.hidden = true;
   }
 
@@ -223,8 +253,9 @@ class HabitatScene extends HTMLElement {
     if (this.selected === seed) return;
     this.dismiss();
     this.selected = seed;
-    const { button, creature } = this.actors.get(seed)!;
+    const { button, rosterButton, creature } = this.actors.get(seed)!;
     button.setAttribute("aria-expanded", "true");
+    rosterButton.setAttribute("aria-expanded", "true");
     const heading = el("strong", creature.name);
     this.card.replaceChildren(heading);
     if (creature.status) this.card.append(el("p", creature.status));
@@ -236,6 +267,7 @@ class HabitatScene extends HTMLElement {
       this.card.append(el("p", meeting.name + " with " + partner.name + "."));
     }
     if (meeting?.warm) this.card.append(el("p", "A wave from yesterday carries into today."));
+    if (creature.control) this.card.append(creature.control);
     button.after(this.card);
     this.card.hidden = false;
     this.anchorCard(seed);
@@ -243,13 +275,13 @@ class HabitatScene extends HTMLElement {
 
   private anchorCard(seed: string) {
     const point = habitatPosition(this.plan.routes.get(seed)!, Date.now(), this.motion.matches);
-    const y = point.y * SCALE;
+    const y = (point.y + this.inset) * this.scale;
     const cardHeight = this.card.offsetHeight;
-    const limit = this.plan.height * SCALE - cardHeight - 8;
+    const limit = this.stage.clientHeight - cardHeight - 8;
     const below = y + 14;
-    const above = y - cardHeight - 34;
-    this.card.style.setProperty("--card-x", point.x * SCALE + "px");
-    this.card.style.top = Math.max(8, Math.min(limit, below <= limit ? below : above)) + "px";
+    const above = y - cardHeight - 42;
+    this.card.style.setProperty("--card-x", point.x * this.scale + "px");
+    this.card.style.top = Math.max(8, Math.min(limit, above >= 8 ? above : below)) + "px";
   }
 }
 

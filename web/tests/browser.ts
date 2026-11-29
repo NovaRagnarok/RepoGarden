@@ -15,7 +15,7 @@ export { expect, gardenName, worldName, manifests, wire };
 export const pathOf = (r: Request) => new URL(r.url()).pathname + new URL(r.url()).search;
 type Reply = { status?: number; body?: unknown };
 type Handler = (r: Request) => Reply | Promise<Reply>;
-class GardenFixture {
+export class GardenFixture {
   public manifest: Manifest = structuredClone(manifests.populated) as Manifest;
   public mode: Mode = "open";
   public owners = false;
