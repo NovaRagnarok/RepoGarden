@@ -1,4 +1,5 @@
 export const habitatCreatureSize = 64;
+export const habitatCreatureTop = 49;
 
 export type Point = { x: number; y: number };
 export type Facing = "left" | "right";
@@ -66,7 +67,7 @@ export function habitatLayout(groups: readonly HabitatGroup[], width: number, sc
   const maxStagger = narrow ? 9 : 14;
   const candidates = narrow ? 192 : 64;
   const horizontalWeight = narrow ? 0.5 : 1;
-  const top = 49;
+  const top = habitatCreatureTop;
   const bank = 20;
   const ordered = [...groups].sort((a, b) =>
     Number(!!a.edge) - Number(!!b.edge) ||

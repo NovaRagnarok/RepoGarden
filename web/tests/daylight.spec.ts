@@ -76,6 +76,12 @@ for (const [width, height, scale] of [[1280, 800, 3], [360, 780, 2]]) {
       const title = page.locator("h1");
       await expect(title).toHaveText(screen === "owner" ? "Round-hollow" : "The meadow");
       const stage = await expectRaster(page, width, height, scale);
+      if (screen === "meadow") {
+        const intro = page.getByText("Each creature here is someone's GitHub repository. Tap one to see which.", { exact: true });
+        await expect(intro).toBeInViewport({ ratio: 1 });
+        await expect(intro).toHaveCSS("font-family", "Atkinson, sans-serif");
+        expect((await intro.boundingBox())!.y).toBeLessThan(stage.y + 24);
+      }
       const fonts = await page.evaluate(async () => {
         await document.fonts.ready;
         return [...document.fonts].filter(face => face.status === "loaded").map(face => face.family).sort();

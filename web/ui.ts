@@ -25,8 +25,12 @@ export function link(label: string, href: string) {
   return a;
 }
 
-export function gardenLink(id: string) {
-  return link(gardenName(id), "/g/" + id);
+export function gardenTitle(id: string) {
+  return gardenName(id) + "'s garden";
+}
+
+export function gardenLink(id: string, label = gardenName(id)) {
+  return link(label, "/g/" + id);
 }
 
 export function note(message = "") {

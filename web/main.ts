@@ -29,7 +29,10 @@ async function meadowPage() {
     if (data.bucket + 1 < data.bucketCount) nav.append(link("Next clearing", "/?bucket=" + (data.bucket + 1)));
     details.append(nav);
   }
-  scene.setContent(el("h1", "The meadow"), banner(mode), details);
+  scene.setContent(el("h1", "The meadow"), banner(mode), {
+    scenePlate: el("p", "Each creature here is someone's GitHub repository. Tap one to see which."),
+    afterRoster: details,
+  });
   return scene;
 }
 

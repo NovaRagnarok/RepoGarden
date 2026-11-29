@@ -281,7 +281,7 @@ test("world-small-populations · empty, solo, one garden and filtered clearing",
   await page.reload();
   await expect(page.getByRole("img", { name: worldName(home.seed) })).toBeVisible();
   await page.locator(".habitat-stage").getByRole("button", { name: worldName(home.seed) }).focus();
-  await expect(page.getByRole("link", { name: gardenName(home.gardenId) })).toHaveAttribute("href", "/g/" + home.gardenId);
+  await expect(page.getByRole("link", { name: `Visit ${gardenName(home.gardenId)}'s garden`, exact: true })).toHaveAttribute("href", "/g/" + home.gardenId);
   world.manifest.residents.push({ ...away, gardenId: home.gardenId } as Resident);
   world.manifest.warmPairs = [];
   await page.reload();
