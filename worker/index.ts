@@ -223,7 +223,9 @@ export default {
       response = json({ error: { code: "closed" } }, 503);
     }
     const result = new Response(response.body, response);
-    result.headers.set("Cache-Control", "no-store");
+    // no-transform keeps a compressing proxy (Cloudflare) from weakening the
+    // snapshot ETag to W/"n", which the CLI rejects as an unconfirmed revision.
+    result.headers.set("Cache-Control", api ? "no-store, no-transform" : "no-store");
     result.headers.set("Referrer-Policy", "no-referrer");
     if (finalMode) result.headers.set(WORLD_MODE_HEADER, finalMode);
     return result;
