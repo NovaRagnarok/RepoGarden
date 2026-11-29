@@ -14,6 +14,7 @@ import {
   active,
   atomic,
   backup,
+  BackupPermissionError,
   chosenFile,
   restore,
   serviceOrigin,
@@ -101,10 +102,11 @@ export function PublishScreen({ scan, onClose }: { scan: ScannedRepo; onClose: (
           setEdit({ ...edit, link: undefined });
         }
         const known =
-          error instanceof Error &&
-          /^(Publication unconfirmed|Rescan this checkout|Fetch my garden|Restore your publisher|Choose a |Enter a numeric)/.test(
-            error.message,
-          );
+          error instanceof BackupPermissionError ||
+          (error instanceof Error &&
+            /^(Publication unconfirmed|Rescan this checkout|Fetch my garden|Restore your publisher|Choose a |Enter a numeric)/.test(
+              error.message,
+            ));
         setMessage(
           code === "revision_conflict"
             ? "Another session changed the garden. Fetch my garden to review its changes."

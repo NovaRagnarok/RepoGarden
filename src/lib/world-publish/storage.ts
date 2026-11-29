@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   chmodSync,
@@ -53,19 +53,35 @@ function windowsOwner() {
   if (!ownerSid) throw Error("Could not identify the Windows account.");
   return ownerSid;
 }
+export class BackupPermissionError extends Error {}
+
 function checkBackupAcl(path: string) {
-  const command = [
-    "$ErrorActionPreference='Stop'",
-    "$acl = Get-Acl -LiteralPath $env:RG_BACKUP_FILE",
-    "$sid = [System.Security.Principal.SecurityIdentifier]",
-    "if ($acl.GetOwner($sid).Value -ne $env:RG_OWNER_SID) { exit 1 }",
-    "foreach ($ace in $acl.GetAccessRules($true,$true,$sid)) { if ($ace.AccessControlType -eq 'Allow' -and $ace.IdentityReference.Value -ne $env:RG_OWNER_SID) { exit 1 } }",
-  ].join("; ");
-  execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
-    env: { ...process.env, RG_BACKUP_FILE: path, RG_OWNER_SID: windowsOwner() },
+  // An elevated token can create group-owned files. The DACL still has to
+  // grant access exclusively to the user SID that atomic() granted below.
+  const command = `
+    $ErrorActionPreference = 'Stop'
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $acl = Get-Acl -LiteralPath $env:RG_BACKUP_FILE
+    $sid = [Security.Principal.SecurityIdentifier]
+    $owner = $acl.GetOwner($sid).Value
+    if ($owner -ne $identity.User.Value -and $owner -ne $identity.Owner.Value) { exit 2 }
+    $userGrant = $false
+    foreach ($ace in $acl.GetAccessRules($true, $true, $sid)) {
+      if ($ace.AccessControlType -eq 'Allow') {
+        if ($ace.IdentityReference.Value -ne $identity.User.Value) { exit 3 }
+        $userGrant = $true
+      }
+    }
+    if (-not $userGrant) { exit 4 }
+  `;
+  const { status } = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
+    env: { ...process.env, RG_BACKUP_FILE: path },
     stdio: "ignore",
     timeout: 10000,
   });
+  if (status === 2) throw new BackupPermissionError("This backup file has a different owner.");
+  if (status === 3) throw new BackupPermissionError("This backup file grants access to other accounts.");
+  if (status !== 0) throw new BackupPermissionError("Couldn’t verify this backup file’s private permissions.");
 }
 export function atomic(path: string, bytes: string | Buffer, replace = true) {
   const temp = join(dirname(path), "." + randomUUID());
