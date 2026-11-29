@@ -173,7 +173,10 @@ export async function fixture(t: TestContext) {
         );
       }
     }
-    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(
+      response.headers.get("cache-control"),
+      path.startsWith("/v1/") ? "no-store, no-transform" : "no-store",
+    );
     return response;
   }
   const operator = { Authorization: "Bearer operator" };
