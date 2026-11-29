@@ -136,7 +136,7 @@ export async function fixture(t: TestContext) {
       body:
         body === undefined
           ? undefined
-          : typeof body === "string"
+          : typeof body === "string" || body instanceof Uint8Array
             ? body
             : JSON.stringify(body),
     });

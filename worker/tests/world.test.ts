@@ -544,3 +544,17 @@ test("daily freeze serves the 49-resident membership vector", async (t) => {
   );
   assert.deepEqual(outputs, vector.buckets);
 });
+
+test("malformed UTF-8 fails before report validation", async (t) => {
+  const f = await fixture(t);
+  await f.mode("open");
+  const owner = await f.seedOwner(first, 17);
+  const bytes = new TextEncoder().encode(
+    JSON.stringify({ gardenId: second, reason: "abuse" }),
+  );
+  bytes[bytes.length - 3] = 0xff;
+  await error(
+    await f.request("/v1/reports", "POST", bytes, owner),
+    "invalid_request",
+  );
+});
