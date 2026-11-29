@@ -94,7 +94,41 @@ async function route(c: Context, ctx: ExecutionContext) {
     if (mode === "closed" && !(await c.viewer())) {
       if (path !== "/owner") fail("closed");
       return new Response(
-        '<!doctype html><html lang="en"><meta charset="utf-8"><title>Your garden</title><main><h1>Your garden</h1><form method="post" action="/auth/github/start"><button>Continue with GitHub</button></form></main></html>',
+        `<!doctype html>
+        <html lang="en">
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="icon" href="data:,">
+        <title>Your garden</title>
+        <style>
+          :root { background: #eef1de; color: #25352a; font: 1rem/1.4 system-ui, sans-serif; }
+          main {
+            box-sizing: border-box;
+            width: fit-content;
+            max-width: calc(100% - 28px);
+            margin: 32px auto;
+            padding: 15px 17px;
+            background: #fff3d7;
+            border: 1px solid #4c5637;
+            box-shadow: inset 0 -2px #b6a476, 0 2px #4c5637;
+          }
+          h1 { margin: 0 0 12px; font-size: 2rem; }
+          button {
+            min-height: 44px;
+            max-width: 100%;
+            padding: 3px 13px;
+            border: 1px solid #4c5637;
+            box-shadow: 0 2px #4c5637;
+            background: #a23e2c;
+            color: #fff3d7;
+            font: inherit;
+            font-weight: 700;
+            cursor: pointer;
+          }
+          button:focus-visible { outline: 2px solid #a23e2c; outline-offset: 3px; }
+        </style>
+        <main><h1>Your garden</h1><form method="post" action="/auth/github/start"><button>Continue with GitHub</button></form></main>
+        </html>`,
         { headers: { "Content-Type": "text/html; charset=utf-8" } },
       );
     }

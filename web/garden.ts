@@ -9,7 +9,7 @@ import { action, banner, el, link, note } from "./ui";
 type Garden = ResponseBody<"GET /v1/gardens/:G">;
 
 function visitorControls(garden: Garden, mode: Mode, bring: (guest: string, host: string, gardenId: string) => void) {
-  const controls = el("section");
+  const controls = el("div");
   const status = note();
   // Anonymous browsing never probes the private session. The visitor opens
   // their own roster explicitly, including when arriving by a direct link.
@@ -53,7 +53,6 @@ export async function gardenPage(id: string) {
   const { data, mode } = await request("GET /v1/gardens/:G", "/v1/gardens/" + id);
   if (data.gardenId !== id) throw new ContractError("not_found");
   if (mode === "closed") throw new ContractError("closed");
-  const root = el("section", el("h1", gardenName(id)), banner(mode));
   const creatures = data.creatures.map(creature => ({
     seed: creature.seed,
     name: creature.name ?? worldName(creature.seed),
@@ -61,13 +60,18 @@ export async function gardenPage(id: string) {
     github: creature.name ? "/v1/gardens/" + id + "/links/" + creature.seed : undefined,
   }));
   const scene = habitat(creatures, { label: "Garden habitat" });
-  root.append(scene);
-  if (!creatures.length) root.append(el("p", "There are no creatures in this garden yet."));
-  root.append(visitorControls(data, mode, (guest, host, gardenId) => {
+  const controls = visitorControls(data, mode, (guest, host, gardenId) => {
     scene.setResidents(
       [...creatures, { seed: guest, name: worldName(guest), gardenId, state: "visiting", status: "Visiting" }],
       [{ seeds: [guest, host] }],
     );
-  }));
-  return root;
+  });
+  const panel = el("section");
+  panel.className = "visitor-panel plate";
+  if (!creatures.length) panel.append(el("p", "There are no creatures in this garden yet."));
+  panel.append(controls);
+  const beforeRoster = document.createDocumentFragment();
+  beforeRoster.append(banner(mode), panel);
+  scene.setContent(el("h1", gardenName(id)), beforeRoster);
+  return scene;
 }

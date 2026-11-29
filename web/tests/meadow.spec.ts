@@ -49,7 +49,8 @@ test("world-encounter-goldens · all six compositions, facing, props and warm po
       const stage = page.locator(".habitat-stage");
       const actors = stage.locator(".habitat-actor");
       await expect(actors).toHaveCount(2);
-      const width = Math.floor(await stage.evaluate(node => node.clientWidth) / 2);
+      const scale = page.viewportSize()!.width >= 800 ? 3 : 2;
+      const width = Math.ceil(await stage.evaluate(node => node.clientWidth) / scale);
       const { routes } = habitatLayout([group], width);
       // Sample the same beat for both actors while the pair is together.
       const time = (600 + 320 - routes.get(seeds[0])!.phase) * 40;
@@ -60,7 +61,7 @@ test("world-encounter-goldens · all six compositions, facing, props and warm po
         const route = routes.get(seed)!;
         const point = habitatPosition(route, time);
         const button = sprite.locator("..");
-        await expect(button).toHaveCSS("transform", `matrix(1, 0, 0, 1, ${point.x * 2}, ${point.y * 2})`);
+        await expect(button).toHaveCSS("transform", `matrix(1, 0, 0, 1, ${point.x * scale}, ${point.y * scale})`);
         await expect(sprite).toHaveAttribute("data-facing", route.restFacing);
       }
       for (const [kind] of pose.props) {
@@ -115,22 +116,39 @@ test("world-small-populations · empty, solo, one garden and filtered clearing",
   await page.goto("/");
   await expect(page.getByText("No creatures in the meadow yet.")).toBeVisible();
   await expect(page.getByRole("img")).toHaveCount(0);
+  await expect(page.locator(".brand canvas")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Your garden" })).toHaveAttribute("href", "/owner");
   world.manifest = { ...world.manifest, residents: [home as Resident], bucketCount: 1 };
   await page.reload();
   await expect(page.getByRole("img", { name: worldName(home.seed) })).toBeVisible();
-  await page.getByRole("button", { name: worldName(home.seed) }).focus();
+  await page.locator(".habitat-stage").getByRole("button", { name: worldName(home.seed) }).focus();
   await expect(page.getByRole("link", { name: gardenName(home.gardenId) })).toHaveAttribute("href", "/g/" + home.gardenId);
   world.manifest.residents.push({ ...away, gardenId: home.gardenId } as Resident);
   world.manifest.warmPairs = [];
   await page.reload();
   await expect(page.getByRole("img")).toHaveCount(2);
-  await page.getByRole("button", { name: worldName(home.seed) }).focus();
+  await page.locator(".habitat-stage").getByRole("button", { name: worldName(home.seed) }).focus();
   await expect(page.locator(".habitat-card a")).toHaveCount(1);
   await expect(page.getByText("A wave from yesterday carries into today.")).toHaveCount(0);
   world.manifest = { ...world.manifest, bucketCount: 2, residents: [] };
   await page.reload();
   await expect(page.getByText(/no creatures in this clearing/i)).toBeVisible();
-  world.manifest = { ...manifests.empty, bucket: 1, bucketCount: 2, version: 1, residents: [], warmPairs: [] };
-  await page.getByRole("link", { name: "Next clearing" }).click();
-  await expect(page.getByRole("link", { name: "Previous clearing" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Your garden" })).toHaveAttribute("href", "/owner");
+  for (let bucket = 0; bucket < 3; bucket++) {
+    world.on("GET /v1/meadow" + (bucket ? "?bucket=" + bucket : ""), {
+      body: { ...world.manifest, bucket, bucketCount: 3 },
+    });
+  }
+  await page.reload();
+  const previous = page.getByRole("link", { name: "Previous clearing" });
+  const next = page.getByRole("link", { name: "Next clearing" });
+  await expect(previous).toHaveCount(0);
+  await next.click();
+  await expect(previous).toBeVisible();
+  await next.click();
+  await expect(next).toHaveCount(0);
+  await previous.click();
+  await expect(next).toBeVisible();
+  await previous.click();
+  await expect(previous).toHaveCount(0);
 });

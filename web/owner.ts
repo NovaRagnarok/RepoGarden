@@ -2,7 +2,7 @@ import { ContractError, gardenName, PUBLIC_GARDEN_CAP, worldName } from "../src/
 import type { ResponseBody } from "../src/world";
 import { isClosedError, request, ResponseError } from "./api";
 import { habitat } from "./habitat";
-import { action, banner, el, gardenLink, link, note } from "./ui";
+import { action, banner, el, gardenLink, link, note, pagePlate } from "./ui";
 import { moderation, wave } from "./social";
 
 const consent =
@@ -33,7 +33,9 @@ function publicGardenSummary(inventory: Owner["inventory"]) {
 }
 
 export function signIn() {
-  const form = el("form", el("button", "Continue with GitHub"));
+  const button = el("button", "Continue with GitHub");
+  button.className = "button primary";
+  const form = el("form", button);
   form.method = "post";
   form.action = "/auth/github/start";
   return el("div", el("p", consent), form);
@@ -64,11 +66,12 @@ async function inbox(me: Owner) {
         ),
         el("time", item.day),
       );
+      const controls = el("div");
+      controls.className = "wave-actions";
       if (me.mode === "open")
-        row.append(
-          wave("Wave back", item.toSeed, item.fromGardenId, item.fromSeed),
-        );
-      row.append(moderation(item.fromGardenId, () => window.location.reload()));
+        controls.append(wave("Wave back", item.toSeed, item.fromGardenId, item.fromSeed));
+      controls.append(moderation(item.fromGardenId, () => window.location.reload()));
+      row.append(controls);
       rows.append(row);
     }
     before = page.data.nextBefore;
@@ -82,34 +85,40 @@ async function inbox(me: Owner) {
 }
 
 export async function ownerPage() {
-  const section = el("section");
   let me: Owner;
   try {
     me = (await request("GET /v1/me", "/v1/me")).data;
   } catch (error) {
     if (!(error instanceof ContractError) || error.code !== "unauthenticated")
       throw error;
-    section.append(el("h1", "Your garden"));
-    if (error instanceof ResponseError) section.append(banner(error.mode));
-    section.append(signIn());
-    return section;
+    return pagePlate(
+      el("h1", "Your garden"),
+      ...(error instanceof ResponseError ? [banner(error.mode)] : []),
+      signIn(),
+    );
   }
-  section.append(el("h1", gardenName(me.gardenId)), banner(me.mode));
+  const heading = el("h1", gardenName(me.gardenId));
+  const notices = document.createDocumentFragment();
+  notices.append(banner(me.mode));
   const status = note();
   const query = new URLSearchParams(location.search);
   if (query.has("account"))
-    section.append(
+    notices.append(
       note(
         "Choose your own GitHub account. Organization repositories come later.",
       ),
     );
   if (me.retrying)
-    section.append(
+    notices.append(
       note(
         "Couldn't finish reading your repositories. Your garden will retry.",
       ),
     );
-  if (!me.connected && me.mode === "open") section.append(signIn());
+  const actions = el("div");
+  actions.className = "owner-actions";
+  const sections = el("div");
+  sections.className = "owner-sections";
+  let scene: ReturnType<typeof habitat> | undefined;
   if (me.connected) {
     const repoNames = me.inventory.length
       ? await request("GET /v1/me/repository-names", "/v1/me/repository-names")
@@ -118,10 +127,9 @@ export async function ownerPage() {
       : { available: true, names: [] };
     const names = new Map(repoNames.names.map(({ seed, name }) => [seed, name]));
     const roster = me.inventory.map((r) => ({ ...r, name: names.get(r.seed) ?? worldName(r.seed) }));
-    const creatures = roster.map(r => ({
-      ...r,
-      status: stateLabels[r.state],
-      control: r.state !== "hidden" || me.mode === "open"
+    const creatures = roster.map(r => {
+      const feedback = note();
+      const button = r.state !== "hidden" || me.mode === "open"
         ? action(r.state === "hidden" ? "Unhide" : "Hide", async () => {
           await request(
             "PUT /v1/me/creatures/:s",
@@ -129,36 +137,38 @@ export async function ownerPage() {
             { body: { hidden: r.state !== "hidden" } },
           );
           location.replace("/owner");
-        }, status)
-        : undefined,
-    }));
-    section.append(habitat(creatures, { label: "Your garden habitat" }));
-    if (!repoNames.available) section.append(note("Couldn't load repository names from GitHub."));
-    section.append(el("p", publicGardenSummary(me.inventory)));
-    if (me.settingsUrl)
-      section.append(link("Change repositories on GitHub", me.settingsUrl));
-    section.append(
-      action(
-        "Disconnect GitHub",
-        async () => {
-          if (!confirm("Remove all creatures from your public garden?")) return;
-          await request("DELETE /v1/me/installation", "/v1/me/installation");
-          location.replace("/owner");
-        },
-        status,
-      ),
+        }, feedback)
+        : undefined;
+      return { ...r, status: stateLabels[r.state], control: button && el("div", button, feedback) };
+    });
+    scene = habitat(creatures, { label: "Your garden habitat" });
+    if (!repoNames.available) notices.append(note("Couldn't load repository names from GitHub."));
+  }
+  if (me.connected && me.settingsUrl) {
+    const settings = link("Change repositories on GitHub", me.settingsUrl);
+    settings.className = "button primary";
+    actions.append(settings);
+  }
+  if (me.mode !== "closed") actions.append(link("View public garden", "/g/" + me.gardenId));
+  if (me.connected) {
+    const disconnect = action(
+      "Disconnect GitHub",
+      async () => {
+        if (!confirm("Remove all creatures from your public garden?")) return;
+        await request("DELETE /v1/me/installation", "/v1/me/installation");
+        location.replace("/owner");
+      },
+      status,
     );
+    disconnect.className = "quiet";
+    actions.append(disconnect);
   }
   if (me.mode !== "closed") {
-    section.append(link("View public garden", "/g/" + me.gardenId));
     try {
-      section.append(await inbox(me));
+      sections.append(await inbox(me));
     } catch (error) {
       if (isClosedError(error)) throw error;
-      section.append(
-        el("h2", "Waves"),
-        note("Couldn't open your waves. Reload to try again."),
-      );
+      sections.append(el("section", el("h2", "Waves"), note("Couldn't open your waves. Reload to try again.")));
     }
   }
   const revoke = action(
@@ -186,8 +196,20 @@ export async function ownerPage() {
     },
     status,
   );
-  section.append(
-    el("section", el("h2", "Garden access"), revoke, remove, status),
-  );
-  return section;
+  const access = el("section", el("h2", "Garden access"), revoke, remove, status);
+  access.className = "garden-access";
+  sections.append(access);
+
+  if (!scene) {
+    return pagePlate(heading, notices, ...(me.mode === "open" ? [signIn()] : []), actions, sections);
+  }
+
+  const summary = el("p", publicGardenSummary(me.inventory));
+  summary.className = "garden-status";
+  const summaryRow = el("div", summary, actions);
+  summaryRow.className = "owner-summary";
+  const panel = el("section", notices, summaryRow, sections);
+  panel.className = "owner-panel plate";
+  scene.setContent(heading, panel);
+  return scene;
 }

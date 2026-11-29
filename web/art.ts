@@ -1,7 +1,8 @@
-// Art uses whole pixels and the same bottom-centre anchor as the actors.
+import { worldPortrait } from "../src/world";
+
 const ink = {
-  d: "#243c3d", g: "#48755c", l: "#7fa571", b: "#785848", t: "#aa8062",
-  w: "#48848b", h: "#82bdab", a: "#efc483", f: "#f5e5a2", s: "#8c9e8e"
+  d: "#3a5b3a", g: "#598048", l: "#a1bd6a", b: "#805a3b", t: "#c19158",
+  w: "#5c9c9b", h: "#a2d1b4", a: "#efb552", f: "#fff0a8", s: "#b6b78a"
 };
 const stamps: Record<string, string[]> = {
   tree: [
@@ -24,12 +25,31 @@ function stamp(kind: string, rect: (color: string, x: number, y: number, w: numb
   }));
 }
 
+export function creaturePortrait(seed: string) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 24;
+  canvas.height = 12;
+  const ctx = canvas.getContext("2d")!;
+  const { frameA, frameB, rgb } = worldPortrait(seed);
+  ctx.fillStyle = rgb;
+  function paint(second: boolean) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const frame = second ? frameB : frameA;
+    frame.forEach((row, y) => row.forEach((on, x) => {
+      if (on) ctx.fillRect(x, y, 1, 1);
+    }));
+  }
+  paint(false);
+  return { canvas, paint };
+}
+
 export function habitatProp(kind: string) {
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(...stamps[kind].map(row => row.length));
   canvas.height = stamps[kind].length;
   canvas.className = "habitat-prop";
   canvas.style.setProperty("--stamp-width", String(canvas.width));
+  canvas.style.setProperty("--stamp-center", String(Math.floor(canvas.width / 2)));
   canvas.dataset.prop = kind;
   canvas.setAttribute("aria-hidden", "true");
   const ctx = canvas.getContext("2d")!;
@@ -47,33 +67,101 @@ export function landscape() {
   return canvas;
 }
 
-export function paintLandscape(canvas: HTMLCanvasElement, width: number, height: number) {
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d")!;
-  const rect = (color: string, x: number, y: number, w: number, h: number) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, w, h);
-  };
-  rect("#29413f", 0, 0, width, height);
+type Rect = (color: string, x: number, y: number, width: number, height: number) => void;
 
-  // The old ridge and hedge silhouettes run across the whole clearing.
+function cloud(rect: Rect, x: number, y: number, width: number) {
+  for (const [offset, rise, span, height] of [
+    [0.22, -6, 0.16, 6], [0.32, -9, 0.22, 9], [0.53, -5, 0.23, 5],
+    [0.06, -3, 0.28, 3], [0.73, -2, 0.21, 2],
+  ]) rect("#fffae3", x + offset * width, y + rise, Math.ceil(span * width), height);
+  rect("#e8efcf", x, y, width, 2);
+  rect("#e8efcf", x + width * 0.14, y + 4, Math.floor(width * 0.70), 1);
+}
+
+function sunDisc(rect: Rect, x: number, y: number, radius: number, color: string) {
+  for (let dy = -radius; dy <= radius; dy++) {
+    const halfWidth = Math.min(radius, Math.floor(radius * 1.45 - Math.abs(dy)));
+    rect(color, x - halfWidth, y + dy, 2 * halfWidth + 1, 1);
+  }
+}
+
+function paintSky(rect: Rect, width: number, depth: number) {
+  rect("#73c4ce", 0, 0, width, depth);
+  for (const [level, color] of [[0.26, "#8cd2d1"], [0.58, "#ace1d8"], [0.83, "#cdeadc"]] as const) {
+    for (let x = 0; x < width; x += 9) {
+      const y = Math.round(depth * level + 2 * Math.sin(x / 19 + level * 6));
+      rect(color, x, y, 9, depth - y);
+    }
+  }
+
+  const sunX = Math.round(width * 0.73);
+  const sunY = Math.round(depth * 0.4);
+  const radius = Math.min(14, Math.floor(depth / 5));
+  sunDisc(rect, sunX, sunY, radius + 2, "#f5d58a");
+  sunDisc(rect, sunX, sunY, radius, "#fff2af");
+  cloud(rect, width * 0.08, depth * 0.45, Math.floor(width * 0.27));
+  cloud(rect, width * 0.32, depth * 0.73, Math.floor(width * 0.18));
+  cloud(rect, width * 0.82, depth * 0.59, Math.floor(width * 0.15));
+}
+
+const grass = "#688648";
+const bank = "#4d6a3b";
+
+function lightField(ctx: CanvasRenderingContext2D, rect: Rect, width: number, height: number, inset: number) {
+  const pixels = ctx.getImageData(0, inset + 37, width, height - 37).data;
+  const grassInk = Number.parseInt(grass.slice(1), 16);
+  const bankInk = Number.parseInt(bank.slice(1), 16);
+  const contour = Array.from({ length: width }, (_, x) =>
+    Math.round(5 * Math.sin(Math.floor(x / 7) * 0.24) + 3 * Math.sin(x / 35)));
+  // Light follows only the plain grass and bank, preserving the terrain stamps.
+  for (let y = 37; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = ((y - 37) * width + x) * 4;
+      const color = (pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2];
+      const bump = contour[x];
+      if (color === grassInk) {
+        if (y >= 43 + bump && y <= 47 + bump) rect("#566f37", x, y, 1, 1);
+        if ((y >= 52 + bump && y <= 59 + bump) || (y >= 83 - bump && y <= 89 - bump))
+          rect("#7e9d53", x, y, 1, 1);
+      }
+      if ((color === grassInk || color === bankInk) && (x * 47 + y * 109) % 997 === 0) {
+        rect("#566f37", x - 1, y + 1, 3, 1);
+        rect("#9ab46b", x, y, 2, 1);
+      }
+    }
+  }
+}
+
+export function paintLandscape(canvas: HTMLCanvasElement, width: number, height: number, inset: number) {
+  canvas.width = width;
+  canvas.height = height + inset;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  const skyRect: Rect = (color, x, y, w, h) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x), Math.round(y), w, h);
+  };
+  paintSky(skyRect, width, inset + 18);
+
+  const rect: Rect = (color, x, y, w, h) => skyRect(color, x, y + inset, w, h);
+  rect("#cdeadc", 0, 18, width, 2);
+
+  // The ridge and hedge silhouettes run across the whole clearing.
   const stretch = (color: string, y: number, blocks: number[][]) => {
     rect(color, 0, y, width, height - y);
     for (const [x, top, span] of blocks) {
       rect(color, Math.floor(x * width / 96), top, Math.ceil(span * width / 96), y - top);
     }
   };
-  stretch("#35534e", 20, [[0,14,12],[7,12,4],[27,16,14],[53,14,26],[62,10,11],[85,16,11]]);
-  stretch("#2b4642", 31, [[0,22,18],[9,19,6],[16,25,9],[33,24,22],[40,22,12],[69,23,27],[77,19,9]]);
-  rect("#385445", 0, 41, width, height - 41);
+  stretch("#98bc83", 20, [[0,14,12],[7,12,4],[27,16,14],[53,14,26],[62,10,11],[85,16,11]]);
+  stretch("#77985d", 31, [[0,22,18],[9,19,6],[16,25,9],[33,24,22],[40,22,12],[69,23,27],[77,19,9]]);
+  rect(grass, 0, 41, width, height - 41);
 
   // Break up the grass with broad, stepped banks and a few quiet landmarks.
   for (let x = 0; x < width; x += 12) {
     const shore = Math.round(37 + 5 * Math.sin(x / 29));
-    rect("#385445", x, shore, 12, 43 - shore);
-    const bank = height - Math.round(15 + 5 * Math.sin(x / 21));
-    rect("#314c42", x, bank, 12, height - bank);
+    rect(grass, x, shore, 12, 43 - shore);
+    const bankTop = height - Math.round(15 + 5 * Math.sin(x / 21));
+    rect(bank, x, bankTop, 12, height - bankTop);
   }
   for (const [kind, x, y] of [
     ["tree", 0.07, 42], ["tree", 0.12, 38], ["tree", 0.74, 38],
@@ -85,7 +173,8 @@ export function paintLandscape(canvas: HTMLCanvasElement, width: number, height:
     const fleck = Math.imul(i + 1, 2654435761) >>> 0;
     const x = (fleck >>> 12) % width;
     const y = 38 + (fleck & 4095) % (height - 39);
-    rect("#52705a", x, y, 2, 1);
-    if (i % 5 === 0) rect("#7fa571", x + 2, y - 1, 1, 1);
+    rect("#819e56", x, y, 2, 1);
+    if (i % 5 === 0) rect("#a1bd6a", x + 2, y - 1, 1, 1);
   }
+  lightField(ctx, rect, width, height, inset);
 }
