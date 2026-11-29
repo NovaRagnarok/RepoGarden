@@ -1,13 +1,21 @@
-import { ContractError, gardenName, worldName } from "../src/world";
+import { ContractError, gardenName, PUBLIC_GARDEN_CAP, worldName } from "../src/world";
 import type { ResponseBody } from "../src/world";
 import { isClosedError, request, ResponseError } from "./api";
+import { actor, field } from "./habitat";
 import { action, banner, el, gardenLink, link, note } from "./ui";
 import { moderation, wave } from "./social";
 
 const consent =
-  "Choose repositories on GitHub to put creatures in your public garden. Private repositories get a creature name and no link. Your garden has room for ten creatures.";
+  "Choose repositories on GitHub to fill your garden. The public garden has " +
+  PUBLIC_GARDEN_CAP + " slots. Public creatures join the meadow right away. " +
+  "Visitors see generated names for private repositories.";
 
 type Owner = ResponseBody<"GET /v1/me">;
+const stateLabels = {
+  public: "In your public garden",
+  waiting: "Waiting for a slot",
+  hidden: "Hidden",
+};
 
 function publicGardenSummary(inventory: Owner["inventory"]) {
   if (!inventory.length)
@@ -17,10 +25,10 @@ function publicGardenSummary(inventory: Owner["inventory"]) {
   ).length;
   if (!count) return "No creatures are public right now.";
   if (count === 1)
-    return "One creature is in your public garden. It joins the meadow at midnight UTC.";
+    return "One creature is in your public garden.";
   return (
     (count === 2 ? "Two" : String(count)) +
-    " creatures are in your public garden. They join the meadow at midnight UTC."
+    " creatures are in your public garden."
   );
 }
 
@@ -103,18 +111,38 @@ export async function ownerPage() {
     );
   if (!me.connected && me.mode === "open") section.append(signIn());
   if (me.connected) {
+    const repoNames = me.inventory.length
+      ? await request("GET /v1/me/repository-names", "/v1/me/repository-names")
+          .then(({ data }) => data)
+          .catch(() => ({ available: false, names: [] }))
+      : { available: true, names: [] };
+    const names = new Map(repoNames.names.map(({ seed, name }) => [seed, name]));
+    const roster = me.inventory.map((r) => ({ ...r, name: names.get(r.seed) ?? worldName(r.seed) }));
+    if (roster.length) {
+      const stage = field();
+      stage.classList.add("owner-field");
+      const residents = el("ul");
+      residents.setAttribute("aria-label", "Your creatures");
+      for (const [i, creature] of roster.entries()) {
+        const sprite = actor(creature.seed, [48, 32, i % 2 ? "left" : "right"]);
+        sprite.setAttribute("aria-hidden", "true");
+        residents.append(el(
+          "li",
+          sprite,
+          el("strong", creature.name),
+          el("span", stateLabels[creature.state]),
+        ));
+      }
+      stage.append(residents);
+      section.append(stage);
+      if (!repoNames.available) section.append(note("Couldn't load repository names from GitHub."));
+    }
+    section.append(el("p", publicGardenSummary(me.inventory)));
     if (me.settingsUrl)
       section.append(link("Change repositories on GitHub", me.settingsUrl));
-    section.append(el("p", publicGardenSummary(me.inventory)));
-    for (const r of me.inventory) {
-      const row = el(
-        "p",
-        worldName(r.seed) +
-          " · " +
-          { hidden: "Hidden", waiting: "Waiting for a slot", public: "Public" }[
-            r.state
-          ],
-      );
+    for (const r of roster) {
+      const row = el("p", r.name, " ");
+      row.className = "owner-creature-control";
       if (r.state !== "hidden" || me.mode === "open")
         row.append(
           action(
@@ -145,7 +173,7 @@ export async function ownerPage() {
     );
   }
   if (me.mode !== "closed") {
-    section.append(link("Open your garden", "/g/" + me.gardenId));
+    section.append(link("View public garden", "/g/" + me.gardenId));
     try {
       section.append(await inbox(me));
     } catch (error) {

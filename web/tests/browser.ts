@@ -65,11 +65,13 @@ export const test = base.extend<{ world: GardenFixture }>({
         if (get && assets.has(path) && !url.search) return route.fulfill({ path: new URL(path.slice(1), output).pathname });
         const handler = world.handlers.get(req.method() + " " + pathOf(req));
         const publicRead = get && (/^\/v1\/gardens\/[a-f0-9]{32}$/.test(pathOf(req)) || /^\/v1\/meadow(?:\?bucket=\d+)?$/.test(pathOf(req)));
+        const ownerNames = world.owners && get && path === "/v1/me/repository-names";
         const allowedOwner = world.owners && handler;
-        if (publicRead || allowedOwner || (get && world.followedLink === path)) {
+        if (publicRead || ownerNames || allowedOwner || (get && world.followedLink === path)) {
           let reply: Reply;
           if (handler) reply = await handler(req);
           else if (path === "/v1/meadow") reply = { body: world.manifest };
+          else if (ownerNames) reply = { body: { available: true, names: [] } };
           else reply = { status: 404, body: { error: { code: "not_found" } } };
           return route.fulfill({
             status: reply.status ?? 200, headers: { [WORLD_MODE_HEADER]: world.mode, "Cache-Control": "no-store", "Content-Type": "application/json" },

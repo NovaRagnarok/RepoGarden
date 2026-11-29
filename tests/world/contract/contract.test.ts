@@ -87,6 +87,15 @@ test("HTTP route, manifest, wave and common error fixtures", () => {
   assert.deepEqual(waves.duplicate.body, waves.created.body);
   assert.ok(routes["GET /v1/me/inbox"].response(waves.inbox));
 });
+test("public garden contract accepts 50 creatures and rejects 51", () => {
+  const gardenId = "1".padStart(32, "0");
+  const creatures = Array.from({ length: 51 }, (_, i) => ({
+    seed: i.toString(16).padStart(64, "0"), mood: "unknown", name: null
+  }));
+  const check = routes["GET /v1/gardens/:G"].response;
+  assert.ok(check({ gardenId, creatures: creatures.slice(0, 50) }));
+  assert.ok(!check({ gardenId, creatures }));
+});
 test("world-encounter-goldens freeze membership across permutations and UTC rollover", async () => {
   assert.equal(utcDay(new Date("2026-11-29T20:00:00-04:00")), "2026-11-30");
   for (const v of membership.cases) {

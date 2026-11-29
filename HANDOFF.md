@@ -56,7 +56,7 @@ for a fresh install, with providers off and no changes to scanned repositories.
 ## Blockers or waiting conditions
 
 - Widening the invite beta waits on the owner naming a second demo owner. Organization repositories are out of scope until a recorded decision.
-- Follow-up: the owner view shows a public creature's generated name, while visitors see the repository name. Align the two.
+- The whole-garden owner scene, 50-slot cap, and immediate meadow joins are in the round-two candidate. The release owner still needs to verify them on the hosted site after deployment.
 
 - M4 needs the owner's subtraction decisions.
 - Issue #64 needs the owner to enable private vulnerability reporting or

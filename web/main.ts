@@ -17,7 +17,7 @@ async function meadowPage() {
   } else {
     section.append(field(), el("h2", "A quiet meadow"), el("p", data.bucketCount
       ? "There are no creatures in this clearing today."
-      : "No creatures in the meadow today. New creatures arrive at midnight UTC."));
+      : "No creatures in the meadow yet."));
   }
   section.append(link("Your garden", "/owner"));
   if (data.bucketCount > 1) {

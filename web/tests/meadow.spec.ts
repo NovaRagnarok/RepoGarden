@@ -100,7 +100,7 @@ test("world-portrait-pixels · RGBA, accessible names, 500 ms frames and live re
 test("world-small-populations · empty, solo, one garden and filtered clearing", async ({ page, world }) => {
   world.manifest = { ...world.manifest, residents: [], bucketCount: 0 };
   await page.goto("/");
-  await expect(page.getByText(/New creatures arrive/)).toBeVisible();
+  await expect(page.getByText("No creatures in the meadow yet.")).toBeVisible();
   await expect(page.getByRole("img")).toHaveCount(0);
   world.manifest = { ...world.manifest, residents: [home as Resident], bucketCount: 1 };
   await page.reload();

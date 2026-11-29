@@ -1,4 +1,5 @@
 import { githubSeed } from "../src/world/seed";
+import { PUBLIC_GARDEN_CAP } from "../src/world/http";
 import { isRepoId } from "../src/world/snapshot";
 import { collision, Context, fail, guard, now, token } from "./context";
 import {
@@ -10,12 +11,13 @@ import {
 
 export function projection(c: Context, garden: string) {
   const eligible =
-    "SELECT seed FROM tracked_repos WHERE garden_id=? AND selected AND NOT hidden AND EXISTS(SELECT 1 FROM installations i WHERE i.garden_id=tracked_repos.garden_id AND i.suspended=0) ORDER BY ordinal,repo_id LIMIT 10";
+    "SELECT seed FROM tracked_repos WHERE garden_id=? AND selected AND NOT hidden AND EXISTS(SELECT 1 FROM installations i WHERE i.garden_id=tracked_repos.garden_id AND i.suspended=0) ORDER BY ordinal,repo_id LIMIT ?";
   return [
     c.sql(
       `DELETE FROM creatures WHERE garden_id=? AND seed NOT IN (${eligible})`,
       garden,
       garden,
+      PUBLIC_GARDEN_CAP,
     ),
     c.sql(
       `INSERT INTO creatures(seed,garden_id,mood,public_repo_id)
@@ -23,6 +25,7 @@ export function projection(c: Context, garden: string) {
       WHERE seed IN (${eligible}) AND (EXISTS(SELECT 1 FROM creatures c WHERE c.seed=tracked_repos.seed)
       OR ((SELECT mode FROM settings)='open' AND EXISTS(SELECT 1 FROM gardens g JOIN invites i USING(github_id) WHERE g.id=tracked_repos.garden_id))) ON CONFLICT(seed) DO UPDATE SET mood=excluded.mood,public_repo_id=excluded.public_repo_id`,
       garden,
+      PUBLIC_GARDEN_CAP,
     ),
   ];
 }
@@ -30,8 +33,9 @@ interface Row {
   id: number;
   pushed: number;
   public: boolean;
+  name: string | null;
 }
-async function inventory(c: Context, id: number, owner: number) {
+export async function installationRepositories(c: Context, id: number, owner: number) {
   const bearer = await installationToken(c.env, id, owner);
   const repos = new Map<number, Row>();
   let count: unknown;
@@ -55,11 +59,12 @@ async function inventory(c: Context, id: number, owner: number) {
         id: r.id,
         public: !r.private,
         pushed: Date.parse(r.pushed_at) || 0,
+        name: typeof r.name === "string" && r.name ? r.name : null,
       });
     }
   }
   if (count !== repos.size) fail("upstream_unavailable");
-  return [...repos.values()].sort((a, b) => b.pushed - a.pushed || a.id - b.id);
+  return repos;
 }
 
 export async function sync(
@@ -103,7 +108,8 @@ export async function sync(
       .sql("SELECT github_id FROM gardens WHERE id=?", garden)
       .first<number>("github_id");
     if (!owner) fail("forbidden");
-    const rows = await inventory(c, binding.installation_id, owner);
+    const repos = await installationRepositories(c, binding.installation_id, owner);
+    const rows = [...repos.values()].sort((a, b) => b.pushed - a.pushed || a.id - b.id);
     const records = await Promise.all(
       rows.map(async (r) => ({
         id: r.id,

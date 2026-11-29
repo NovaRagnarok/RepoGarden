@@ -279,6 +279,30 @@ test("daily freeze serves the 49-resident membership vector", async (t) => {
   await error(await f.request("/v1/meadow?bucket=1"), "not_found");
 });
 
+test("meadow upgrade admits existing and newly promoted creatures into today's clearings", async (t) => {
+  const seeds = [1, 2, 3, 4, 5].map((i) => i.toString().padStart(64, "0"));
+  const day = "2026-11-29";
+  const f = await fixture(t, async (db) => {
+    await db.batch([
+      db.prepare("UPDATE settings SET mode='open',manifest_day=?,manifest_bucket_count=2").bind(day),
+      db.prepare("INSERT INTO gardens(id,github_id,hidden) VALUES(?,17,0),(?,18,1)").bind(first, second),
+      db.prepare("INSERT INTO creatures VALUES(?,?,'unknown',NULL),(?,?,'active',NULL),(?,?,'unknown',NULL)")
+        .bind(seeds[0], first, seeds[1], first, seeds[2], second),
+      db.prepare("INSERT INTO manifest_members VALUES(?,1,0,?,?,'unknown')").bind(day, first, seeds[0]),
+      db.prepare("INSERT INTO invites VALUES(17)"),
+      db.prepare("INSERT INTO installations(garden_id,installation_id) VALUES(?,117)").bind(first),
+      db.prepare("INSERT INTO tracked_repos VALUES(?,4,?,0,1,0,4,'resting'),(?,5,?,0,1,1,5,'unknown')")
+        .bind(first, seeds[3], first, seeds[4]),
+    ]);
+  }, "0004");
+  for (const [bucket, expected] of [[0, [seeds[1], seeds[3]]], [1, [seeds[0]]]] as const) {
+    const data = await (await f.request("/v1/meadow?bucket=" + bucket)).json();
+    assert.equal(data.day, day);
+    assert.equal(data.bucketCount, 2);
+    assert.deepEqual(data.residents.map((r) => r.seed), expected);
+  }
+});
+
 test("malformed UTF-8 fails before report validation", async (t) => {
   const f = await fixture(t);
   await f.mode("open");

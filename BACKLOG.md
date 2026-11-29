@@ -9,7 +9,7 @@ inventory, not a recovery queue.
 
 ## Optional shared garden · owner-selected milestone
 
-Invited owners sign in on the website and choose personal repositories on GitHub. Visitors see up to ten creatures immediately and the next midnight meadow includes them. Private repositories use generated names. The release owner verifies the existing garden URL, proxy signature handling and removal across restart before widening admission. See the [operations runbook](worker/RUNBOOK.md).
+Invited owners sign in on the website and choose personal repositories on GitHub. Owners see every selected creature in one private scene. Visitors see up to 50 creatures per garden, and those creatures join the meadow immediately. Visitors see generated names for private repositories. The release owner verifies the existing garden URL, proxy signature handling and removal across restart before widening admission. See the [operations runbook](worker/RUNBOOK.md).
 
 ## Responsibility, beneficiary, and goal
 

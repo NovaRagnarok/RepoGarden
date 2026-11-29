@@ -267,7 +267,7 @@ test("existing personal installation imports into the invited garden; disconnect
       1,
     );
   const provider = f.stub.stub;
-  provider.repositories = () => [repo(17), repo(17, 18, true)];
+  provider.repositories = (owner) => owner === 17 ? [repo(17), repo(17, 18, true)] : [repo(owner)];
   let login = await f.login();
   assert.equal(login.response.headers.get("location"), "/owner");
   const owner = { Cookie: cookies(login.response), Origin: origin };
@@ -295,11 +295,41 @@ test("existing personal installation imports into the invited garden; disconnect
   login = await f.login();
   assert.equal(login.response.headers.get("location"), "/owner");
   assert.deepEqual(await roster(), first);
+  const namesPath = "/v1/me/repository-names";
+  const currentOwner = { Cookie: cookies(login.response), Origin: origin };
+  await f.request("/v1/admin/invites/19", "PUT", undefined, f.operator);
+  f.stub.id = 19;
+  const otherOwner = { Cookie: cookies((await f.login()).response), Origin: origin };
+  f.stub.id = 17;
+  provider.pageSize = 1;
+  const names = () => f.request(namesPath, "GET", undefined, currentOwner);
+  const privateSeed = first.creatures.find((r) => r.name === null).seed;
+  const allowed = await names();
+  assert.equal(allowed.headers.get("Cache-Control"), "no-store, no-transform");
+  assert.equal(allowed.headers.get("Cross-Origin-Resource-Policy"), "same-origin");
+  assert.deepEqual(await allowed.json(), {
+    available: true,
+    names: [
+      { seed: first.creatures.find((r) => r.name === "sprout").seed, name: "sprout" },
+      { seed: privateSeed, name: "PRIVATE_SENTINEL" },
+    ],
+  });
+  await error(await f.request(namesPath), "unauthenticated");
+  for (const headers of [
+    { ...currentOwner, Origin: "https://other.invalid" },
+    { ...currentOwner, "Sec-Fetch-Site": "same-site" },
+  ]) {
+    await error(await f.request(namesPath, "GET", undefined, headers), "forbidden");
+  }
+  const otherNames = await (await f.request(namesPath, "GET", undefined, otherOwner)).json();
+  assert.equal(otherNames.available, true);
+  assert.deepEqual(otherNames.names.map((r) => r.name), ["sprout"]);
+  assert.doesNotMatch(await (await f.request("/v1/me", "GET", undefined, currentOwner)).text(), /PRIVATE_SENTINEL/);
   provider.publicRepo = (id) => repo(17, id, true);
   const privateRoster = await roster();
   assert.ok(privateRoster.creatures.every((r) => r.name === null));
-  provider.pageSize = 1;
   provider.failPage = 2;
+  assert.deepEqual(await (await names()).json(), { available: false, names: [] });
   await f.refresh();
   for (const path of [
     "/",
@@ -394,7 +424,7 @@ test("paged queue survives pushes, failures and restart; hide promotes immediate
   await admitted(f);
   const provider = f.stub.stub;
   provider.pageSize = 4;
-  let repos = Array.from({ length: 12 }, (_, i) => ({
+  let repos = Array.from({ length: 52 }, (_, i) => ({
     ...repo(17, 1 + i, true),
     pushed_at: new Date(1700000000000 + i * 100000).toISOString(),
   }));
@@ -404,7 +434,17 @@ test("paged queue survives pushes, failures and restart; hide promotes immediate
   const me = async () =>
     (await f.request("/v1/me", "GET", undefined, owner)).json();
   const inventory = (await me()).inventory;
-  assert.equal(inventory.filter((r) => r.state === "public").length, 10);
+  assert.equal(inventory.filter((r) => r.state === "public").length, 50);
+  const meadow = async () => {
+    const first = await (await f.request("/v1/meadow?bucket=0")).json();
+    const second = await (await f.request("/v1/meadow?bucket=1")).json();
+    assert.equal(first.bucketCount, 2);
+    assert.equal(second.bucketCount, 2);
+    assert.ok(first.residents.length <= 48 && second.residents.length <= 48);
+    return [...first.residents, ...second.residents].map((r) => r.seed).sort();
+  };
+  const initialSeeds = inventory.slice(0, 50).map((r) => r.seed).sort();
+  assert.deepEqual(await meadow(), initialSeeds);
   const publicIds = await f.db
     .prepare(
       "SELECT repo_id FROM tracked_repos JOIN creatures USING(seed) ORDER BY ordinal",
@@ -412,10 +452,10 @@ test("paged queue survives pushes, failures and restart; hide promotes immediate
     .all();
   assert.deepEqual(
     publicIds.results.map((r) => r.repo_id),
-    [12, 11, 10, 9, 8, 7, 6, 5, 4, 3],
+    Array.from({ length: 50 }, (_, i) => 52 - i),
   );
   repos.reverse();
-  repos[11].pushed_at = new Date().toISOString();
+  repos[51].pushed_at = new Date().toISOString();
   await f.refresh();
   await f.rollback();
   assert.deepEqual((await me()).inventory, inventory);
@@ -425,15 +465,12 @@ test("paged queue survives pushes, failures and restart; hide promotes immediate
     await f.db
       .prepare("SELECT count(*) n FROM creatures WHERE mood='unknown'")
       .first("n"),
-    10,
+    50,
   );
   assert.deepEqual((await me()).inventory, inventory);
   provider.failPage = 0;
   f.clock.ms += 86400000;
-  assert.equal(
-    (await (await f.request("/v1/meadow")).json()).residents.length,
-    10,
-  );
+  assert.deepEqual(await meadow(), initialSeeds);
   assert.equal(
     (
       await f.request(
@@ -445,11 +482,8 @@ test("paged queue survives pushes, failures and restart; hide promotes immediate
     ).status,
     204,
   );
-  assert.equal((await me()).inventory[10].state, "public");
-  assert.equal(
-    (await (await f.request("/v1/meadow")).json()).residents.length,
-    9,
-  );
+  assert.equal((await me()).inventory[50].state, "public");
+  assert.deepEqual(await meadow(), inventory.slice(1, 51).map((r) => r.seed).sort());
   const entered = Promise.withResolvers<void>(),
     release = Promise.withResolvers<void>();
   provider.beforePage = async () => {
@@ -474,11 +508,13 @@ test("paged queue survives pushes, failures and restart; hide promotes immediate
     release.resolve();
   }
   await pending;
-  assert.equal((await me()).inventory.length, 11);
+  assert.equal((await me()).inventory.length, 51);
+  const afterRemoval = (await me()).inventory;
+  assert.deepEqual(await meadow(), afterRemoval.filter((r) => r.state === "public").map((r) => r.seed).sort());
   await hook(f, "installation_repositories", payload, id);
   await f.refresh();
   await f.rollback();
-  assert.equal((await me()).inventory.length, 11);
+  assert.equal((await me()).inventory.length, 51);
   await hook(f, "installation", {
     installation: { id: 117 },
     action: "suspend",
@@ -644,7 +680,7 @@ test("cancel, misplaced callbacks and retired writers cannot import", async (t) 
 test("paused modes withdraw without promotion; reselect and unhide retain the seed and join the end", async (t) => {
   const f = await fixture(t);
   await admitted(f);
-  const all = Array.from({ length: 12 }, (_, i) => repo(17, i + 1, true));
+  const all = Array.from({ length: 52 }, (_, i) => repo(17, i + 1, true));
   let selected = all;
   f.stub.stub.repositories = () => selected;
   const owner = { Cookie: cookies((await f.login()).response), Origin: origin };
@@ -661,7 +697,7 @@ test("paused modes withdraw without promotion; reselect and unhide retain the se
     await f.refresh();
     assert.equal(
       (await inventory()).filter((r) => r.state === "public").length,
-      9,
+      49,
     );
   }
   selected = all.slice(1);
