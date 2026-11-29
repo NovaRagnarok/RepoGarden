@@ -14,7 +14,7 @@
 }
 :root {
   --body-font: Atkinson, sans-serif;
-  color-scheme: light;
+  color-scheme: only light;
   --heading-font: Pixelify, var(--body-font);
   --page: #eef1de;
   --header: #f8f7e6;
