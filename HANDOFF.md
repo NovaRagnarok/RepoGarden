@@ -56,7 +56,12 @@ for a fresh install, with providers off and no changes to scanned repositories.
 ## Blockers or waiting conditions
 
 - Widening the invite beta waits on the owner naming a second demo owner. Organization repositories are out of scope until a recorded decision.
-- The whole-garden owner scene, 50-slot cap, and immediate meadow joins are in the round-two candidate. The release owner still needs to verify them on the hosted site after deployment.
+- Round two (#116, #117) is live and verified on the hosted site on 2026-11-29:
+  - GitHub selection changes import immediately.
+  - The owner sees every selected creature in one private scene, with live repository names.
+  - Visitors see up to 50 creatures per garden.
+  - New public creatures join today's meadow right away.
+  - No private repository name, full name or ID appeared in any public garden or meadow response.
 
 - M4 needs the owner's subtraction decisions.
 - Issue #64 needs the owner to enable private vulnerability reporting or
