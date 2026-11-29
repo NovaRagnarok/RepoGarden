@@ -1,7 +1,7 @@
 # HANDOFF
 
 Updated: 2026-11-29
-Status: ACTIVE
+Status: ACTIVE (no level-up run active)
 
 ## Outcome
 
@@ -26,11 +26,18 @@ The website connects selected personal GitHub repositories to the existing garde
 - npm `latest` is still the 0.9.4 published on 2026-06-10, which predates
   M1–M3 and project grouping. Publishing a new version is a release-owner
   decision.
-- The GitHub App replaces Workbench publication. Migration 0003 retains garden URLs, admission and moderation. The hosted installation and removal drill is pending.
+- The GitHub App replaces Workbench publication. Migration 0003 retains garden URLs, admission and moderation.
+- The shared garden is live at https://repogarden.clevercat.app, running #114, with one invited owner and the world mode open. On 2026-11-29 the hosted drill passed:
+  - **Sign-in:** an existing personal installation filled the original garden URL.
+  - **Signed-out view:** the public repository showed its name and link; the private one had a generated name and no link.
+  - **Privacy:** the private repository's name, numeric ID and installation ID appeared in no public response and in no stored state.
+  - **Webhooks:** signed deliveries were verified through the proxy, and forged or unsigned ones were refused.
+  - **Removal:** hide, GitHub deselection by webhook, disconnect (old link 404), and reconnect with the same creature identity all worked, and the state survived a restart.
+- No level-up run is active. The npm prerelease is no longer needed for the shared garden.
 
 ## Single next action
 
-The release owner follows the [shared garden runbook](worker/RUNBOOK.md) to deploy the reviewed commit closed and verify Sprout from a signed-out browser.
+The owner chooses the repositories for their garden with **Change repositories on GitHub** on `/owner`, and names a second consenting demo owner to invite through the operator API.
 
 ## Definition of ON
 
@@ -48,8 +55,8 @@ for a fresh install, with providers off and no changes to scanned repositories.
 
 ## Blockers or waiting conditions
 
-- The invite beta waits on owner release actions: host and proxy provisioning, the GitHub OAuth app, service
-  secrets, the hosted removal drill and an approved npm prerelease.
+- Widening the invite beta waits on the owner naming a second demo owner. Organization repositories are out of scope until a recorded decision.
+- Follow-up: the owner view shows a public creature's generated name, while visitors see the repository name. Align the two.
 
 - M4 needs the owner's subtraction decisions.
 - Issue #64 needs the owner to enable private vulnerability reporting or
