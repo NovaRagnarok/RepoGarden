@@ -2,21 +2,25 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { gardenName } from "../../src/world/identity";
 import { bannerSeeds, extraSeeds } from "../../tests/world/fixtures/banner";
 import { decodePng } from "../../tests/world/fixtures/png.mjs";
 import catalog from "../../web/assets/creatures/v1/manifest.json" with { type: "json" };
 import { creatureFor } from "../../web/creature-identity";
 import { encodeBanner, gardenBanner } from "../banner";
+import glyphs from "../banner-glyphs.json" with { type: "json" };
 import type { Context } from "../context";
 import { first, fixture, second } from "./harness";
 
 const path = (id = first) => "/g/" + id + "/banner.png";
+const residents = bannerSeeds.slice(0, 6);
+const publicBanner = (seeds: readonly string[], gardenId = first) => encodeBanner({ gardenId, seeds });
 
 test("banner pixels match the website resting atlas across all four families", async () => {
   const atlas = decodePng(await readFile("web/assets/creatures/v1/atlas.png"));
-  const field = decodePng(await encodeBanner([]));
-  const banner = decodePng(await encodeBanner(bannerSeeds));
-  const ids = bannerSeeds.map(seed => creatureFor(seed).id);
+  const field = decodePng(await publicBanner([]));
+  const banner = decodePng(await publicBanner(residents));
+  const ids = residents.map(seed => creatureFor(seed).id);
   assert.deepEqual([...new Set(ids.map(id => id.split("-")[0]))].sort(), [
     "bloom", "dewdrop", "mochi", "sprout",
   ]);
@@ -25,7 +29,7 @@ test("banner pixels match the website resting atlas across all four families", a
     const [sx, sy] = catalog.sprites.find(sprite => sprite.id === id)!.atlas;
     for (let y = 0; y < 32; y++) {
       for (let x = 0; x < 32; x++) {
-        const bx = 14 + slot * 78 + x * 2, by = 24 + y * 2;
+        const bx = 252 + slot * 64 + x * 2, by = 30 + y * 2;
         const pixel = atlas.at(sx + x, sy + y);
         const expected = pixel[3] === 0 ? field.at(bx, by) : pixel.slice(0, 3);
         for (const dy of [0, 1]) for (const dx of [0, 1])
@@ -33,6 +37,43 @@ test("banner pixels match the website resting atlas across all four families", a
       }
     }
   }
+});
+
+test("public banners paint the generated title and domain, and the neutral banner paints only the domain", async () => {
+  const bytes = await publicBanner(bannerSeeds);
+  const neutral = await encodeBanner(null);
+  assert.deepEqual(bytes, await publicBanner(residents));
+  assert.deepEqual(neutral, await encodeBanner(null));
+  for (const png of [bytes, neutral]) assert.ok(png.byteLength <= 32 * 1024);
+
+  const assertLabel = (
+    img: ReturnType<typeof decodePng>, label: string, font: Record<string, string[]>,
+    y: number, ink: number[], regionWidth: number, regionHeight: number,
+  ) => {
+    const lines = Array.from({ length: regionHeight }, () => ".".repeat(7));
+    for (const char of label) {
+      if (char === " ") {
+        for (let row = 0; row < lines.length; row++) lines[row] += "...";
+      } else {
+        const glyph = font[char];
+        for (let row = 0; row < lines.length; row++)
+          lines[row] += (glyph[row] ?? ".".repeat(glyph[0].length)) + ".";
+      }
+    }
+    for (let dy = 0; dy < regionHeight * 2; dy++) {
+      for (let x = 0; x < regionWidth * 2; x++) {
+        const expected = lines[dy >> 1][x >> 1] === "#" ? ink : [255, 243, 215];
+        assert.deepEqual(img.at(x, y * 2 + dy), expected, `label pixel ${x},${y * 2 + dy}`);
+      }
+    }
+  };
+  const publicImage = decodePng(bytes);
+  const domain = "repogarden.clevercat.app";
+  const domainInk = [66, 81, 59];
+  assertLabel(publicImage, gardenName(first) + "'s garden", glyphs.title, 3, [37, 53, 42], 320, 12);
+  assertLabel(publicImage, domain, glyphs.domain, 18, domainInk, 124, 8);
+  assertLabel(decodePng(neutral), "", glyphs.title, 0, [], 320, 12);
+  assertLabel(decodePng(neutral), domain, glyphs.domain, 12, domainInk, 320, 19);
 });
 
 test("anonymous banners order and cap the public seeds without rolling the meadow", async t => {
@@ -48,7 +89,7 @@ test("anonymous banners order and cap the public seeds without rolling the meado
   assert.equal(image.headers.get("Vary"), null);
   assert.equal(image.headers.get("World-Mode"), null);
   const bytes = Buffer.from(await image.arrayBuffer());
-  assert.deepEqual(bytes, Buffer.from(await encodeBanner(bannerSeeds)));
+  assert.deepEqual(bytes, Buffer.from(await publicBanner(residents)));
   const same = await f.request(path(), "GET", undefined, {
     ...owner,
     "If-None-Match": '"another", W/' + image.headers.get("ETag"),
@@ -57,6 +98,22 @@ test("anonymous banners order and cap the public seeds without rolling the meado
   assert.equal(same.headers.get("ETag"), image.headers.get("ETag"));
   assert.equal((await same.arrayBuffer()).byteLength, 0);
   assert.equal(await f.db.prepare("SELECT manifest_day FROM settings").first("manifest_day"), null);
+});
+
+test("public gardens with the same roster get their own names and validators", async t => {
+  const f = await fixture(t);
+  await f.mode("open");
+  await f.seedOwner(first, 17);
+  await f.seedOwner(second, 19);
+  await f.db.prepare("INSERT INTO installations(garden_id,installation_id) VALUES(?,117),(?,119)")
+    .bind(first, second).run();
+  const original = await f.request(path(first));
+  assert.equal(original.status, 200);
+  assert.deepEqual(Buffer.from(await original.arrayBuffer()), Buffer.from(await publicBanner([], first)));
+  const other = await f.request(path(second), "GET", undefined, { "If-None-Match": original.headers.get("ETag")! });
+  assert.equal(other.status, 200);
+  assert.notEqual(other.headers.get("ETag"), original.headers.get("ETag"));
+  assert.deepEqual(Buffer.from(await other.arrayBuffer()), Buffer.from(await publicBanner([], second)));
 });
 
 test("old validators cannot retain hidden, deselected, disconnected or withdrawn portraits", async t => {
@@ -79,7 +136,8 @@ test("old validators cannot retain hidden, deselected, disconnected or withdrawn
     f.request(path(id), "GET", undefined, tag ? { "If-None-Match": tag } : {});
   const expectImage = async (response: Awaited<ReturnType<typeof fetchBanner>>, seeds: string[] | null) => {
     assert.equal(response.status, 200);
-    assert.deepEqual(Buffer.from(await response.arrayBuffer()), Buffer.from(await encodeBanner(seeds)));
+    const expected = seeds === null ? await encodeBanner(null) : await publicBanner(seeds);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), Buffer.from(expected));
     return response.headers.get("ETag")!;
   };
   const available = async () =>
@@ -149,7 +207,7 @@ test("suspension, missing installation and account blocks override a cached rost
   assert.equal(await available(), true);
   const publicImage = await f.request(path());
   assert.equal(publicImage.status, 200);
-  assert.deepEqual(Buffer.from(await publicImage.arrayBuffer()), Buffer.from(await encodeBanner([seed])));
+  assert.deepEqual(Buffer.from(await publicImage.arrayBuffer()), Buffer.from(await publicBanner([seed])));
   const original = publicImage.headers.get("ETag")!;
   const conditional = () => f.request(path(), "GET", undefined, { "If-None-Match": original });
   assert.equal((await conditional()).status, 304);
