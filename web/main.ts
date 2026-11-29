@@ -1,6 +1,6 @@
 import "./styles.css";
 import { ContractError, isGardenId } from "../src/world";
-import { creaturePortrait } from "./art";
+import { creaturePortrait } from "./creature-art";
 import { explanation, request, ResponseError } from "./api";
 import { gardenPage } from "./garden";
 import { meadowHabitat } from "./habitat";

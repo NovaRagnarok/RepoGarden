@@ -1,7 +1,9 @@
 import { build } from "vite";
-import type { Page } from "@playwright/test";
+import { createHash } from "node:crypto";
+import type { Locator } from "@playwright/test";
+import { creatureFor } from "../creature-identity";
 import { expect, test, home, away, manifests, worldName, gardenName } from "./browser";
-import portraits from "../../tests/world/fixtures/portraits.json" with { type: "json" };
+import portraits from "./creatures.json" with { type: "json" };
 import encounters from "../../tests/world/fixtures/encounters.json" with { type: "json" };
 import layouts from "../../tests/world/fixtures/scenes.json" with { type: "json" };
 import membership from "../../tests/world/fixtures/membership.json" with { type: "json" };
@@ -51,7 +53,7 @@ test("world-encounter-goldens · all six compositions, facing, props and warm po
       await expect(actors).toHaveCount(2);
       const scale = page.viewportSize()!.width >= 800 ? 3 : 2;
       const width = Math.ceil(await stage.evaluate(node => node.clientWidth) / scale);
-      const { routes } = habitatLayout([group], width);
+      const { routes } = habitatLayout([group], width, scale);
       // Sample the same beat for both actors while the pair is together.
       const time = (600 + 320 - routes.get(seeds[0])!.phase) * 40;
       await page.clock.setSystemTime(time);
@@ -78,37 +80,194 @@ test("world-encounter-goldens · all six compositions, facing, props and warm po
   }
 });
 
-async function pixels(page: Page, name: string) {
-  return page.getByRole("img", { name, exact: true }).evaluate(canvas => {
-    const c = canvas as HTMLCanvasElement;
-    const p = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
-    return Array.from({ length: c.height }, (_, y) => Array.from({ length: c.width }, (_, x) =>
-      Array.from(p.slice((y*c.width+x)*4,(y*c.width+x+1)*4)).join(",")));
+async function pixels(canvas: Locator) {
+  return canvas.evaluate(node => {
+    const c = node as HTMLCanvasElement;
+    return Array.from(c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data);
   });
 }
 
-test("world-portrait-pixels · RGBA, accessible names, 500 ms frames and live reduced motion", async ({ page, world }) => {
+function pixelHash(bytes: number[]) {
+  return createHash("sha256").update(Uint8Array.from(bytes)).digest("hex");
+}
+
+test("catalog portraits survive a cold atlas load, reload and roster reshuffle", async ({ page, world }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const residents = portraits.map(p => ({ seed: p.seed, mood: "unknown", name: null }));
+  const setGarden = () => world.on("GET /v1/gardens/" + home.gardenId, {
+    body: { gardenId: home.gardenId, creatures: residents },
+  });
+  const atlasRequested = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await page.route("**/assets/atlas-*.png", async route => {
+    atlasRequested.resolve();
+    await release.promise;
+    await route.fallback();
+  });
+  setGarden();
+  await page.goto("/g/" + home.gardenId, { waitUntil: "domcontentloaded" });
+  await atlasRequested.promise;
+  const roster = page.locator(".habitat-roster");
+  try {
+    await expect(roster.locator("canvas")).toHaveCount(portraits.length);
+    await expect(page.locator("canvas[data-catalog][data-pose]")).toHaveCount(0);
+  } finally {
+    release.resolve();
+  }
+  const verify = async () => {
+    await expect(page.locator(".brand canvas")).toHaveAttribute("data-pose", "rest");
+    for (const p of portraits) {
+      const actor = page.getByRole("img", { name: p.name, exact: true });
+      const thumb = roster.getByRole("button", { name: p.name, exact: true }).locator("canvas");
+      for (const canvas of [actor, thumb]) {
+        await expect(canvas).toHaveAttribute("data-pose", "rest");
+        await expect(canvas).toHaveAttribute("data-catalog", p.id);
+        expect(pixelHash(await pixels(canvas))).toBe(p.sha256);
+      }
+    }
+  };
+  await verify();
+  residents.reverse();
+  await page.reload();
+  await verify();
+  const trigger = roster.getByRole("button", { name: portraits[0].name, exact: true });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".habitat-card strong")).toHaveText(portraits[0].name);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".habitat-card")).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+test("portraits retry a failed atlas decode on the next garden refresh", async ({ page, world }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install();
+  const portrait = portraits[0];
+  const url = "/g/" + home.gardenId;
+  world.on("GET /v1/gardens/" + home.gardenId, { body: {
+    gardenId: home.gardenId, creatures: [{ seed: portrait.seed, mood: "resting", name: null }],
+  } });
+  const releaseFailure = Promise.withResolvers<void>();
+  const atlas = /\/atlas-.*\.png$/;
+  await page.route(atlas, async route => {
+    await releaseFailure.promise;
+    await route.abort();
+  }, { times: 1 });
+  const failed = page.waitForEvent("console", message =>
+    message.type() === "error" && message.text().includes("Creature atlas failed to decode"));
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  const actor = page.locator(".habitat-stage").getByRole("img", { name: portrait.name, exact: true });
+  try {
+    await expect(actor).toHaveCount(1);
+  } finally {
+    releaseFailure.resolve();
+  }
+  await failed;
+  await expect(actor).not.toHaveAttribute("data-pose", "rest");
+  // Refresh the view in the same document, so the module-level cache is reused.
+  await page.clock.fastForward(60_000);
+  await expect(actor).toHaveAttribute("data-pose", "rest");
+  expect(pixelHash(await pixels(actor))).toBe(portrait.sha256);
+  expect(world.calls.filter(request => atlas.test(request.url()))).toHaveLength(2);
+});
+
+test("appending art leaves v1 seed identities and resting pixels intact", async ({ page }) => {
+  const output = await build({
+    configFile: "web/vite.config.ts", logLevel: "silent",
+    plugins: [{
+      name: "append-test-creatures", enforce: "pre",
+      transform(code, id) {
+        // The standalone test bundle embeds the same PNG for an in-page pixel comparison.
+        if (id.endsWith("/creature-art.ts")) return code.replace("atlas.png?no-inline", "atlas.png?inline");
+        if (!id.endsWith("/assets/creatures/v1/manifest.json")) return;
+        const catalog = JSON.parse(code);
+        for (const family of ["sprout", "mochi", "dewdrop", "bloom"]) {
+          catalog.sprites.push({ ...catalog.sprites[0], id: family + "-97" });
+        }
+        return JSON.stringify(catalog);
+      },
+    }],
+    build: { write: false, lib: {
+      entry: new URL("../creature-art.ts", import.meta.url).pathname, name: "appendedCatalog", formats: ["iife"],
+    } },
+  });
+  const bundle = Array.isArray(output) ? output[0] : output;
+  if (!("output" in bundle)) throw new Error("Missing browser bundle");
+  await page.goto("/");
+  await page.addScriptTag({ content: bundle.output[0].code });
+  await page.evaluate(seeds => {
+    const renderer = Reflect.get(window, "appendedCatalog") as typeof import("../creature-art");
+    const results = document.createElement("div");
+    results.id = "appended-catalog";
+    results.append(...seeds.map(seed => renderer.creaturePortrait(seed).canvas));
+    document.body.append(results);
+  }, portraits.map(p => p.seed));
+  for (const [i, p] of portraits.entries()) {
+    const canvas = page.locator("#appended-catalog canvas").nth(i);
+    await expect(canvas).toHaveAttribute("data-pose", "rest");
+    await expect(canvas).toHaveAttribute("data-catalog", p.id);
+    expect(pixelHash(await pixels(canvas))).toBe(p.sha256);
+  }
+});
+
+test("catalog motion plants feet, closes only eye boxes and lifts a step in both directions", async ({ page, world }) => {
   await page.clock.install();
   await page.clock.pauseAt(new Date(Date.now() + 60_000));
+  const p = portraits[0];
+  const { motion } = creatureFor(p.seed);
   world.on("GET /v1/gardens/" + home.gardenId, { body: { gardenId: home.gardenId,
-    creatures: portraits.map(p => ({ seed: p.seed, mood: "unknown", name: null })) } });
+    creatures: [{ seed: p.seed, mood: "unknown", name: null }] } });
   await page.goto("/g/" + home.gardenId);
-  async function frames(key: "frameA" | "frameB") {
-    for (const p of portraits) {
-      const rgb = p.rgb.slice(1).match(/../g)!.map(x => parseInt(x,16)).join(",") + ",255";
-      expect(await pixels(page,p.name)).toEqual(p[key].map(row => [...row].map(bit => bit === "1" ? rgb : "0,0,0,0")));
+  const stage = page.locator(".habitat-stage");
+  const canvas = page.getByRole("img", { name: p.name, exact: true });
+  const sprite = canvas.locator("..");
+  const scale = page.viewportSize()!.width >= 800 ? 3 : 2;
+  const width = Math.ceil(await stage.evaluate(node => node.clientWidth) / scale);
+  const route = habitatLayout([{ seeds: [p.seed] }], width, scale).routes.get(p.seed)!;
+  const findTime = (predicate: (t: number, point: ReturnType<typeof habitatPosition>) => boolean) => {
+    for (let time = 24_000; time < 72_000; time += 16) {
+      if ([time - 16, time, time + 16].every(t => predicate(t + motion % 6000, habitatPosition(route, t)))) {
+        return time;
+      }
     }
+    throw new Error("No matching motion beat");
+  };
+  const show = async (pose: string, predicate: Parameters<typeof findTime>[0]) => {
+    await page.clock.setSystemTime(findTime(predicate));
+    await page.clock.runFor(16);
+    await expect(canvas).toHaveAttribute("data-pose", pose);
+    return pixels(canvas);
+  };
+  const rest = await show("rest", (t, point) => !point.walking && t % 6000 > 120 && t % 1000 < 480);
+  expect(pixelHash(rest)).toBe(p.sha256);
+  const idle = await show("idle", (t, point) => !point.walking && t % 1000 >= 520);
+  expect(idle).not.toEqual(rest);
+  expect(idle.slice((p.footRow - 1) * 32 * 4)).toEqual(rest.slice((p.footRow - 1) * 32 * 4));
+  const blink = await show("blink", (t, point) => !point.walking && t % 6000 >= 20 && t % 6000 < 100);
+  const closed: number[] = [];
+  for (let i = 0; i < rest.length; i += 4) {
+    if (blink.slice(i, i + 4).join() === rest.slice(i, i + 4).join()) continue;
+    const x = i / 4 % 32, y = Math.floor(i / 4 / 32);
+    const eye = p.eyes.findIndex(([ex, ey, w, h]) => x >= ex && x < ex + w && y >= ey && y < ey + h);
+    expect(eye).toBeGreaterThanOrEqual(0);
+    if (rest.slice(i, i + 4).every(n => n === 255)) closed.push(eye);
   }
-  await frames("frameA");
-  await page.clock.runFor(480);
-  await frames("frameA");
-  await page.clock.runFor(37);
-  await frames("frameB");
+  expect(closed.sort()).toEqual([0, 1]);
+  for (const facing of ["left", "right"]) {
+    const step = await show("step", (t, point) =>
+      point.walking && point.facing === facing && t % 320 >= 20 && t % 320 < 140);
+    await expect(sprite).toHaveAttribute("data-facing", facing);
+    await expect(canvas).toHaveCSS("transform", facing === "left" ? "matrix(-1, 0, 0, 1, 0, 0)" : "none");
+    expect(step).toEqual([...rest.slice(32 * 4), ...Array<number>(32 * 4).fill(0)]);
+  }
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.clock.runFor(500);
-  await frames("frameA");
-  await page.clock.runFor(500);
-  await frames("frameA");
+  await page.clock.runFor(32);
+  await expect(canvas).toHaveAttribute("data-pose", "rest");
+  await expect(sprite).toHaveAttribute("data-facing", route.restFacing);
+  expect(await pixels(canvas)).toEqual(rest);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.clock.runFor(32);
+  await show("step", (t, point) => point.walking && t % 320 >= 20 && t % 320 < 140);
 });
 
 test("world-small-populations · empty, solo, one garden and filtered clearing", async ({ page, world }) => {

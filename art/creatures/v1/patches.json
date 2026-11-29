@@ -1,0 +1,120 @@
+{
+  "sprout-04": {
+    "reason": "Recover the source gold goggles after regularizing their two pupils.",
+    "palette": {
+      "2": [
+        231,
+        169,
+        54
+      ]
+    },
+    "eyeRim": 2
+  },
+  "sprout-06": {
+    "reason": "Restore the pink berry ramp at 32 and keep the scarf neutral.",
+    "palette": {
+      "4": [
+        214,
+        106,
+        142
+      ]
+    },
+    "pixels": [
+      [
+        23,
+        24,
+        1
+      ],
+      [
+        10,
+        25,
+        1
+      ],
+      [
+        11,
+        25,
+        1
+      ],
+      [
+        12,
+        25,
+        1
+      ],
+      [
+        13,
+        25,
+        1
+      ],
+      [
+        14,
+        25,
+        1
+      ],
+      [
+        15,
+        25,
+        1
+      ],
+      [
+        16,
+        25,
+        1
+      ],
+      [
+        17,
+        25,
+        1
+      ],
+      [
+        18,
+        25,
+        1
+      ],
+      [
+        23,
+        25,
+        1
+      ],
+      [
+        23,
+        26,
+        1
+      ],
+      [
+        6,
+        27,
+        7
+      ],
+      [
+        23,
+        27,
+        1
+      ],
+      [
+        9,
+        28,
+        1
+      ],
+      [
+        14,
+        28,
+        1
+      ],
+      [
+        19,
+        28,
+        1
+      ]
+    ]
+  },
+  "dewdrop-06": {
+    "reason": "Recover the dandelion's warm center. Preserve the green stem.",
+    "palette": {
+      "3": [
+        214,
+        193,
+        153
+      ]
+    }
+  }
+}

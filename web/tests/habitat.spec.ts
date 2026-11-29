@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { test as unit } from "@playwright/test";
 import { expect, test, worldName, home, away } from "./browser";
-import { habitatLayout, habitatPosition, type HabitatGroup } from "../habitat-motion";
+import { habitatCreatureSize, habitatLayout, habitatPosition, type HabitatGroup } from "../habitat-motion";
 
 const seeds = Array.from({ length: 50 }, (_, i) =>
   createHash("sha256").update("habitat-fixture-" + i).digest("hex"));
@@ -19,6 +19,36 @@ unit("seeded homes and paths repeat at the same viewport and time", () => {
   }
   expect([...first.routes.values()].some(route =>
     habitatPosition(route, time).x !== habitatPosition(route, time + 3500).x)).toBe(true);
+});
+
+unit("48 meadow residents scatter across the grass with clear resting targets", () => {
+  const pairs = Array.from({ length: 24 }, (_, i) => ({ seeds: seeds.slice(i * 2, i * 2 + 2) }));
+  const desktop = habitatLayout(pairs, 426, 3);
+  const phone = habitatLayout(pairs, 180, 2);
+  expect(desktop.height * 3).toBeLessThan(800);
+  expect(phone.height * 2).toBeGreaterThan(desktop.height * 3);
+  expect(phone.height * 2).toBeLessThan(1600);
+  for (const [layout, width, scale] of [[desktop, 426, 3], [phone, 180, 2]] as const) {
+    const routes = [...layout.routes.values()];
+    const rows = new Set(routes.map(({ home }) => Math.round(home.y / 4)));
+    const columns = new Map<number, number>();
+    const size = habitatCreatureSize / scale;
+    expect(rows.size).toBeGreaterThan(30);
+    expect(layout.meetingSpots.size).toBe(24);
+    for (const [i, { home, destination }] of routes.entries()) {
+      const column = Math.round(home.x / 3);
+      columns.set(column, (columns.get(column) ?? 0) + 1);
+      for (const point of [home, destination]) {
+        expect(point.x - size / 2).toBeGreaterThanOrEqual(0);
+        expect(point.x + size / 2).toBeLessThanOrEqual(width);
+        expect(point.y - size).toBeGreaterThanOrEqual(0);
+        expect(point.y).toBeLessThan(layout.height);
+      }
+      expect(routes.slice(i + 1).some(({ home: other }) =>
+        Math.abs(home.x - other.x) < size && Math.abs(home.y - other.y) < size)).toBe(false);
+    }
+    expect(Math.max(...columns.values())).toBeLessThanOrEqual(5);
+  }
 });
 
 unit("partners walk inward, stop together and turn back with room for both targets", () => {

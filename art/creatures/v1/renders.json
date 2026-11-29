@@ -1,0 +1,884 @@
+[
+  {
+    "id": "sprout-00",
+    "prompt": "prompts/sprout.txt",
+    "candidates": [
+      "sprout-r20261129-194441-1.png",
+      "sprout-r20261129-194441-2.png"
+    ],
+    "usage": {
+      "input_tokens": 940,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 940
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3684
+    }
+  },
+  {
+    "id": "sprout-01",
+    "prompt": "prompts/sprout-01.txt",
+    "candidates": [
+      "sprout-01-1.png",
+      "sprout-01-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1044,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1044
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3788
+    }
+  },
+  {
+    "id": "sprout-02",
+    "prompt": "prompts/sprout-02.txt",
+    "candidates": [
+      "sprout-02-1.png",
+      "sprout-02-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1070,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1070
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3814
+    }
+  },
+  {
+    "id": "sprout-03",
+    "prompt": "prompts/sprout-03.txt",
+    "candidates": [
+      "sprout-03-1.png",
+      "sprout-03-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1064,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1064
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3808
+    }
+  },
+  {
+    "id": "sprout-04",
+    "prompt": "prompts/sprout-04.txt",
+    "candidates": [
+      "sprout-04-1.png",
+      "sprout-04-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1072,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1072
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3816
+    }
+  },
+  {
+    "id": "sprout-05",
+    "prompt": "prompts/sprout-05.txt",
+    "candidates": [
+      "sprout-05-1.png",
+      "sprout-05-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1078,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1078
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3822
+    }
+  },
+  {
+    "id": "sprout-06",
+    "prompt": "prompts/sprout-06.txt",
+    "candidates": [
+      "sprout-06-1.png",
+      "sprout-06-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1076,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1076
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3820
+    }
+  },
+  {
+    "id": "sprout-07",
+    "prompt": "prompts/sprout-07.txt",
+    "candidates": [
+      "sprout-07-1.png",
+      "sprout-07-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1068,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1068
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3812
+    }
+  },
+  {
+    "id": "sprout-08",
+    "prompt": "prompts/sprout-08.txt",
+    "candidates": [
+      "sprout-08-1.png",
+      "sprout-08-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1068,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1068
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3812
+    }
+  },
+  {
+    "id": "sprout-09",
+    "prompt": "prompts/sprout-09.txt",
+    "candidates": [
+      "sprout-09-1.png",
+      "sprout-09-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1068,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1068
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3812
+    }
+  },
+  {
+    "id": "mochi-00",
+    "prompt": "prompts/mochi.txt",
+    "candidates": [
+      "mochi-r20261129-194441-1.png",
+      "mochi-r20261129-194441-2.png"
+    ],
+    "usage": {
+      "input_tokens": 926,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 926
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3670
+    }
+  },
+  {
+    "id": "mochi-01",
+    "prompt": "prompts/mochi-01.txt",
+    "candidates": [
+      "mochi-01-1.png",
+      "mochi-01-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1082,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1082
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3826
+    }
+  },
+  {
+    "id": "mochi-02",
+    "prompt": "prompts/mochi-02.txt",
+    "candidates": [
+      "mochi-02-1.png",
+      "mochi-02-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1078,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1078
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3822
+    }
+  },
+  {
+    "id": "mochi-03",
+    "prompt": "prompts/mochi-03.txt",
+    "candidates": [
+      "mochi-03-1.png",
+      "mochi-03-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1082,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1082
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3826
+    }
+  },
+  {
+    "id": "mochi-04",
+    "prompt": "prompts/mochi-04.txt",
+    "candidates": [
+      "mochi-04-1.png",
+      "mochi-04-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1086,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1086
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3830
+    }
+  },
+  {
+    "id": "mochi-05",
+    "prompt": "prompts/mochi-05.txt",
+    "candidates": [
+      "mochi-05-1.png",
+      "mochi-05-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1102,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1102
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3846
+    }
+  },
+  {
+    "id": "mochi-06",
+    "prompt": "prompts/mochi-06.txt",
+    "candidates": [
+      "mochi-06-1.png",
+      "mochi-06-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1098,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1098
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3842
+    }
+  },
+  {
+    "id": "mochi-07",
+    "prompt": "prompts/mochi-07.txt",
+    "candidates": [
+      "mochi-07-1.png",
+      "mochi-07-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1110,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1110
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3854
+    }
+  },
+  {
+    "id": "mochi-08",
+    "prompt": "prompts/mochi-08.txt",
+    "candidates": [
+      "mochi-08-1.png",
+      "mochi-08-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1140,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1140
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3884
+    }
+  },
+  {
+    "id": "mochi-09",
+    "prompt": "prompts/mochi-09.txt",
+    "candidates": [
+      "mochi-09-1.png",
+      "mochi-09-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1078,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1078
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3822
+    }
+  },
+  {
+    "id": "mochi-10",
+    "prompt": "prompts/mochi-10.txt",
+    "candidates": [
+      "mochi-10-1.png",
+      "mochi-10-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1142,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1142
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3886
+    }
+  },
+  {
+    "id": "mochi-11",
+    "prompt": "prompts/mochi-11.txt",
+    "candidates": [
+      "mochi-11-1.png",
+      "mochi-11-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1166,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1166
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3910
+    }
+  },
+  {
+    "id": "dewdrop-00",
+    "prompt": "prompts/dewdrop.txt",
+    "candidates": [
+      "dewdrop-r20261129-194441-1.png",
+      "dewdrop-r20261129-194441-2.png"
+    ],
+    "usage": {
+      "input_tokens": 948,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 948
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3692
+    }
+  },
+  {
+    "id": "dewdrop-01",
+    "prompt": "prompts/dewdrop-01.txt",
+    "candidates": [
+      "dewdrop-01-1.png",
+      "dewdrop-01-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1012,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1012
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3756
+    }
+  },
+  {
+    "id": "dewdrop-02",
+    "prompt": "prompts/dewdrop-02.txt",
+    "candidates": [
+      "dewdrop-02-1.png",
+      "dewdrop-02-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1012,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1012
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3756
+    }
+  },
+  {
+    "id": "dewdrop-03",
+    "prompt": "prompts/dewdrop-03.txt",
+    "candidates": [
+      "dewdrop-03-1.png",
+      "dewdrop-03-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1010,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1010
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3754
+    }
+  },
+  {
+    "id": "dewdrop-04",
+    "prompt": "prompts/dewdrop-04.txt",
+    "candidates": [
+      "dewdrop-04-1.png",
+      "dewdrop-04-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1032,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1032
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3776
+    }
+  },
+  {
+    "id": "dewdrop-05",
+    "prompt": "prompts/dewdrop-05.txt",
+    "candidates": [
+      "dewdrop-05-1.png",
+      "dewdrop-05-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1016,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1016
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3760
+    }
+  },
+  {
+    "id": "dewdrop-06",
+    "prompt": "prompts/dewdrop-06.txt",
+    "candidates": [
+      "dewdrop-06-1.png",
+      "dewdrop-06-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1030,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1030
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3774
+    }
+  },
+  {
+    "id": "dewdrop-07",
+    "prompt": "prompts/dewdrop-07.txt",
+    "candidates": [
+      "dewdrop-07-1.png",
+      "dewdrop-07-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1026,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1026
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3770
+    }
+  },
+  {
+    "id": "dewdrop-08",
+    "prompt": "prompts/dewdrop-08.txt",
+    "candidates": [
+      "dewdrop-08-1.png",
+      "dewdrop-08-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1038,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1038
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3782
+    }
+  },
+  {
+    "id": "dewdrop-09",
+    "prompt": "prompts/dewdrop-09.txt",
+    "candidates": [
+      "dewdrop-09-1.png",
+      "dewdrop-09-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1050,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1050
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3794
+    }
+  },
+  {
+    "id": "bloom-00",
+    "prompt": "prompts/bloom.txt",
+    "candidates": [
+      "bloom-r20261129-194441-1.png",
+      "bloom-r20261129-194441-2.png"
+    ],
+    "usage": {
+      "input_tokens": 916,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 916
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3660
+    }
+  },
+  {
+    "id": "bloom-01",
+    "prompt": "prompts/bloom-01.txt",
+    "candidates": [
+      "bloom-01-1.png",
+      "bloom-01-2.png"
+    ],
+    "usage": {
+      "input_tokens": 966,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 966
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3710
+    }
+  },
+  {
+    "id": "bloom-02",
+    "prompt": "prompts/bloom-02.txt",
+    "candidates": [
+      "bloom-02-1.png",
+      "bloom-02-2.png"
+    ],
+    "usage": {
+      "input_tokens": 996,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 996
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3740
+    }
+  },
+  {
+    "id": "bloom-03",
+    "prompt": "prompts/bloom-03.txt",
+    "candidates": [
+      "bloom-03-1.png",
+      "bloom-03-2.png"
+    ],
+    "usage": {
+      "input_tokens": 990,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 990
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3734
+    }
+  },
+  {
+    "id": "bloom-04",
+    "prompt": "prompts/bloom-04.txt",
+    "candidates": [
+      "bloom-04-1.png",
+      "bloom-04-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1014,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1014
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3758
+    }
+  },
+  {
+    "id": "bloom-05",
+    "prompt": "prompts/bloom-05.txt",
+    "candidates": [
+      "bloom-05-1.png",
+      "bloom-05-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1004,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1004
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3748
+    }
+  },
+  {
+    "id": "bloom-06",
+    "prompt": "prompts/bloom-06.txt",
+    "candidates": [
+      "bloom-06-1.png",
+      "bloom-06-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1018,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1018
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3762
+    }
+  },
+  {
+    "id": "bloom-07",
+    "prompt": "prompts/bloom-07.txt",
+    "candidates": [
+      "bloom-07-1.png",
+      "bloom-07-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1026,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1026
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3770
+    }
+  },
+  {
+    "id": "bloom-08",
+    "prompt": "prompts/bloom-08.txt",
+    "candidates": [
+      "bloom-08-1.png",
+      "bloom-08-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1038,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1038
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3782
+    }
+  },
+  {
+    "id": "bloom-09",
+    "prompt": "prompts/bloom-09.txt",
+    "candidates": [
+      "bloom-09-1.png",
+      "bloom-09-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1038,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 1038
+      },
+      "output_tokens": 2744,
+      "output_tokens_details": {
+        "image_tokens": 2744,
+        "text_tokens": 0
+      },
+      "total_tokens": 3782
+    }
+  }
+]

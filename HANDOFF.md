@@ -1,7 +1,7 @@
 # HANDOFF
 
 Updated: 2026-11-29
-Status: ACTIVE (no level-up run active)
+Status: ACTIVE (website creature level-up in review)
 
 ## Outcome
 
@@ -34,11 +34,17 @@ The website connects selected personal GitHub repositories to the existing garde
   - **Webhooks:** signed deliveries were verified through the proxy, and forged or unsigned ones were refused.
   - **Removal:** hide, GitHub deselection by webhook, disconnect (old link 404), and reconnect with the same creature identity all worked, and the state survived a restart.
 - The website wears the owner-picked "Daylight diorama" style (#120, #121), live and verified on 2026-11-29. On every page a sunlit pixel landscape fills the width, with cream plates, Pixelify Sans headings and Atkinson Hyperlegible Next text and numbers, served from the site itself under OFL. The page opts out of forced dark recolouring. A fresh looks critic compared the build with the approved frames at 1280 and 360 px and passed all four.
-- No level-up run is active. The npm prerelease is no longer needed for the shared garden.
+- The garden-creature level-up has a review candidate with four website families
+  and 384 seed-selected designs. The terminal keeps its local invaders. The
+  hosted meadow still uses the previous art. The creature PR needs visual
+  review before rollout.
+- The npm prerelease is no longer needed for the shared garden.
 
 ## Single next action
 
-The owner chooses the repositories for their garden with **Change repositories on GitHub** on `/owner`, and names a second consenting demo owner to invite through the operator API.
+Compare the built garden-creature scenes and contact sheet with the approved
+proof before rolling out the website change. The hosted beta still awaits the
+owner's repository choices on `/owner` and a second consenting demo owner.
 
 ## Definition of ON
 

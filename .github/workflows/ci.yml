@@ -48,6 +48,7 @@ jobs:
           node-version: '24'
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
+      - run: sha256sum -c web/assets/creatures/v1/checksums.sha256
       - run: pnpm world:typecheck
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm world:test
