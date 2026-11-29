@@ -114,8 +114,8 @@ masked_garden_ready=(
   '↵ resume'
   '\[◐ mask\]'
   '^[[:space:]]+! .+[[:space:]]+branch ▓{3} ·'
-  '┃.*! [[:alnum:]]'
-  '┃.*z [[:alnum:]]'
+  '! 1 awake[[:space:]]+z 1 sleepy'
+  '┃.*[[:alpha:]][[:alnum:]-]{2,}'
 )
 
 for dimensions in "80 24" "100 32"; do
@@ -191,7 +191,10 @@ for dimensions in "80 24" "100 32"; do
     "$HARNESS" send Escape
     require_capture "ci-$size-garden-return" "${garden_ready[@]}" >/dev/null
     "$HARNESS" send m
-    require_capture "ci-$size-garden-mask" "${masked_garden_ready[@]}" >/dev/null
+    masked_garden_capture="$(require_capture "ci-$size-garden-mask" "${masked_garden_ready[@]}")"
+    if grep -Eq '(^|[^[:alnum:]_-])(cedar|birch)([^[:alnum:]_-]|$)' <<< "$masked_garden_capture"; then
+      fail_capture "$size masked garden exposed a real creature name" "$masked_garden_capture"
+    fi
     restored_garden_ready=("${masked_garden_ready[@]}")
   fi
 
