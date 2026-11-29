@@ -44,6 +44,9 @@ export async function serve(env = process.env) {
           res.writeHead(400).end();
           return;
         }
+        // This loopback listener trusts the fronting proxy to overwrite CF-Connecting-IP
+        // with the client address derived from verified Cloudflare peers. A client-sent
+        // value must never pass through because the Worker uses it for rate limiting.
         const headers = {};
         for (const key of [
           "authorization",

@@ -3,8 +3,12 @@
 ## Owner release checklist
 
 1. Point the Cloudflare-proxied hostname `repogarden.clevercat.app` at the host.
-   Configure TLS to nginx, restrict origin ingress to the proxy, preserve the
-   edge-supplied `CF-Connecting-IP`, and proxy every path to `127.0.0.1:3071`.
+   Configure TLS to nginx and restrict origin ingress to Cloudflare's edge.
+   Set `real_ip_header CF-Connecting-IP` and add a `set_real_ip_from` directive
+   for each trusted Cloudflare IPv4 and IPv6 range. Proxy every path to
+   `127.0.0.1:3071` with `proxy_set_header CF-Connecting-IP $remote_addr`.
+   This overwrite ensures the Worker rate-limits by the client address nginx
+   derives from a verified Cloudflare peer.
    Forward the public Host and `X-Forwarded-Proto: https`. Disable proxy caching
    and request logging, including query strings in error logs. The host dispatches
    to the Worker at the fixed public HTTPS origin. The midnight UTC timer runs
