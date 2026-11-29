@@ -104,11 +104,6 @@ export async function sync(c: Context, garden: string) {
     await c.env.DB.batch([
       current,
       c.sql(
-        "DELETE FROM removed_repos WHERE garden_id=? AND repo_id NOT IN (SELECT json_extract(value,'$.id') FROM json_each(?))",
-        garden,
-        json,
-      ),
-      c.sql(
         "UPDATE tracked_repos SET selected=0 WHERE garden_id=? AND repo_id NOT IN (SELECT json_extract(value,'$.id') FROM json_each(?))",
         garden,
         json,
@@ -118,7 +113,7 @@ export async function sync(c: Context, garden: string) {
         (SELECT COALESCE(max(ordinal),0) FROM tracked_repos WHERE garden_id=?1) pos FROM json_each(?2))
         INSERT INTO tracked_repos(garden_id,repo_id,seed,public,selected,ordinal,mood)
         SELECT ?1,value->>'$.id',value->>'$.seed',value->>'$.pub',1,pos,value->>'$.mood' FROM incoming WHERE
-          NOT EXISTS(SELECT 1 FROM removed_repos WHERE garden_id=?1 AND repo_id=value->>'$.id') AND EXISTS(SELECT 1 FROM invites WHERE github_id=?3) AND
+          EXISTS(SELECT 1 FROM invites WHERE github_id=?3) AND
           ((SELECT mode FROM settings)='open' OR EXISTS(SELECT 1 FROM tracked_repos WHERE garden_id=?1 AND repo_id=value->>'$.id' AND selected))
         ON CONFLICT(garden_id,repo_id) DO UPDATE SET selected=1,
         public=CASE WHEN (SELECT mode FROM settings)='open' THEN excluded.public ELSE min(public,excluded.public) END,

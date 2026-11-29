@@ -234,3 +234,23 @@ test("mode change during unhide removes the unavailable action",async({page,worl
   await expect(page.getByText(/Publishing and waves are paused/)).toBeVisible();
   await expect(page.getByRole("button",{name:"Unhide"})).toHaveCount(0);
 });
+
+test("owner summary counts public creatures for zero, one, two and eleven selected repositories",async({page,world})=>{
+  world.owners=true;
+  world.on("GET /v1/me/inbox",{body:{items:[],nextBefore:null}});
+  for(const [count,waiting,message] of [
+    [0,0,"No creatures yet. Choose repositories on GitHub."],
+    [1,0,"One creature is in your public garden. It joins the meadow at midnight UTC."],
+    [2,0,"Two creatures are in your public garden. They join the meadow at midnight UTC."],
+    [11,0,"11 creatures are in your public garden. They join the meadow at midnight UTC."],
+    [10,1,"10 creatures are in your public garden. They join the meadow at midnight UTC."],
+  ] as const) {
+    world.on("GET /v1/me",{body:{...inventory,gardenId:home.gardenId,mode:"open",inventory:Array.from({length:count+waiting},(_,i)=>({
+      seed:(i+1).toString(16).padStart(64,"0"),state:i<count?"public":"waiting"
+    }))}});
+    await page.goto("/owner");
+    await expect(page.getByText(message,{exact:true})).toBeVisible();
+    await expect(page.getByRole("link",{name:"Change repositories on GitHub"})).toHaveAttribute("href",inventory.settingsUrl);
+    if(waiting) await expect(page.getByText(/Waiting for a slot/)).toBeVisible();
+  }
+});

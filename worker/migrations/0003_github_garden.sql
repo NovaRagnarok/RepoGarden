@@ -35,9 +35,8 @@ CREATE TRIGGER disconnect_creatures AFTER DELETE ON installations BEGIN
 END;
 DELETE FROM credentials WHERE kind='cli';
 DELETE FROM oauth_states;
-ALTER TABLE settings ADD COLUMN authorization_generation INTEGER NOT NULL DEFAULT 0;
-CREATE TABLE removed_repos (
-  garden_id TEXT NOT NULL REFERENCES installations(garden_id) ON DELETE CASCADE,
-  repo_id INTEGER NOT NULL,
-  PRIMARY KEY(garden_id, repo_id)
+CREATE TABLE authorization_changes (
+  generation INTEGER PRIMARY KEY AUTOINCREMENT,
+  github_id INTEGER NOT NULL UNIQUE,
+  expires_at INTEGER NOT NULL
 );

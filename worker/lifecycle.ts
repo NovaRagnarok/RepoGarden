@@ -42,7 +42,9 @@ export async function webhook(c: Context) {
   ) {
     ops.push(
       c.sql(
-        "UPDATE settings SET authorization_generation=authorization_generation+1",
+        "INSERT OR REPLACE INTO authorization_changes(github_id,expires_at) VALUES(?,?)",
+        data.sender.id,
+        now() + 600,
       ),
     );
     const target = "(SELECT id FROM gardens WHERE github_id=?)";
@@ -59,7 +61,11 @@ export async function webhook(c: Context) {
     if (event === "installation" && data.action === "deleted")
       ops.push(
         c.sql(
-          "UPDATE settings SET authorization_generation=authorization_generation+1",
+          `INSERT OR REPLACE INTO authorization_changes(github_id,expires_at)
+          SELECT github_id,? FROM gardens WHERE id=${binding} OR github_id=?`,
+          now() + 600,
+          id,
+          data.installation.account?.id ?? null,
         ),
         c.sql("DELETE FROM installations WHERE installation_id=?", id),
       );
@@ -100,23 +106,6 @@ export async function webhook(c: Context) {
         c.sql(
           "UPDATE installations SET generation=generation+1,lease=NULL,lease_until=0,due_at=0 WHERE installation_id=?",
           id,
-        ),
-      );
-      ops.push(
-        c.sql(
-          `INSERT OR IGNORE INTO removed_repos SELECT garden_id,value FROM installations,json_each(?) WHERE installation_id=?`,
-          JSON.stringify(removed),
-          id,
-        ),
-      );
-      const added = (data.repositories_added ?? []).map(
-        (r: { id: number }) => r.id,
-      );
-      ops.push(
-        c.sql(
-          `DELETE FROM removed_repos WHERE garden_id=${binding} AND repo_id IN (SELECT value FROM json_each(?))`,
-          id,
-          JSON.stringify(added),
         ),
       );
       ops.push(
@@ -166,10 +155,11 @@ export async function manage(c: Context, owner: Owner) {
         "SELECT installation_id,failures FROM installations WHERE garden_id=?",
         garden,
       )
-      .first<{installation_id:number;failures:number}>();
+      .first<{ installation_id: number; failures: number }>();
     return json({
       settingsUrl: installation
-        ? "https://github.com/settings/installations/" + installation.installation_id
+        ? "https://github.com/settings/installations/" +
+          installation.installation_id
         : null,
       gardenId: garden,
       mode: await c.mode(),
@@ -184,7 +174,9 @@ export async function manage(c: Context, owner: Owner) {
   ) {
     await c.env.DB.batch([
       c.sql(
-        "UPDATE settings SET authorization_generation=authorization_generation+1",
+        "INSERT OR REPLACE INTO authorization_changes(github_id,expires_at) VALUES(?,?)",
+        owner.github_id,
+        now() + 600,
       ),
       c.sql("DELETE FROM install_intents WHERE garden_id=?", garden),
       path.endsWith("garden")

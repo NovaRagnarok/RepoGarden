@@ -9,6 +9,21 @@ const consent =
 
 type Owner = ResponseBody<"GET /v1/me">;
 
+function publicGardenSummary(inventory: Owner["inventory"]) {
+  if (!inventory.length)
+    return "No creatures yet. Choose repositories on GitHub.";
+  const count = inventory.filter(
+    (creature) => creature.state === "public",
+  ).length;
+  if (!count) return "No creatures are public right now.";
+  if (count === 1)
+    return "One creature is in your public garden. It joins the meadow at midnight UTC.";
+  return (
+    (count === 2 ? "Two" : String(count)) +
+    " creatures are in your public garden. They join the meadow at midnight UTC."
+  );
+}
+
 export function signIn() {
   const form = el("form", el("button", "Continue with GitHub"));
   form.method = "post";
@@ -90,18 +105,7 @@ export async function ownerPage() {
   if (me.connected) {
     if (me.settingsUrl)
       section.append(link("Change repositories on GitHub", me.settingsUrl));
-    const n = me.inventory.filter((r) => r.state === "public").length;
-    section.append(
-      el(
-        "p",
-        n === 2
-          ? "Two creatures are in your public garden. They join the meadow at midnight UTC."
-          : n +
-              " " +
-              (n === 1 ? "creature is" : "creatures are") +
-              " in your public garden.",
-      ),
-    );
+    section.append(el("p", publicGardenSummary(me.inventory)));
     for (const r of me.inventory) {
       const row = el(
         "p",

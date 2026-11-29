@@ -1,6 +1,6 @@
 # Shared garden v1 D1 schema
 
-Migration 0003 adds personal installation bindings, single-use browser intents, webhook delivery receipts, removal records and an ordered inventory. Repository names, URLs, descriptions and raw timestamps stay out of D1. The creatures table contains the current public projection. The pairing schema remains for migration compatibility.
+Migration 0003 adds personal installation bindings, single-use browser intents, webhook delivery receipts, per-owner authorization changes and an ordered inventory. Repository names, URLs, descriptions and raw timestamps stay out of D1. The creatures table contains the current public projection. The pairing schema remains for migration compatibility.
 
 | Table | Columns and keys | Secondary indexes / purpose |
 |---|---|---|
@@ -14,7 +14,7 @@ Migration 0003 adds personal installation bindings, single-use browser intents, 
 | `install_intents` | state and browser digests, optional garden/session, verifier, expiry and generation | Single-use login or install return |
 | `installations` | garden PK, installation ID UNIQUE, generation, suspension state, lease, due time and failures | Per-owner synchronization |
 | `tracked_repos` | garden and repository IDs, seed, ordinal, visibility, selection, hide state and mood | Durable slot order and preferences |
-| `removed_repos` | garden and repository IDs | Suppress stale inventory following a signed removal |
+| `authorization_changes` | generation, GitHub user ID, expiry | Reject older intents for the affected owner |
 | `deliveries` | delivery ID PK | Deduplicate events in the same transaction as their effects |
 | `limits` | `subject_digest`, `action`, `window_start`, `count`, composite PK on first three | Expire old windows. Use owner keys for authenticated quotas so renewing credentials cannot reset them. |
 | `manifest_members` | `day`, `bucket`, `slot`, `garden_id FK`, `seed FK`, `mood`, PK `(day,bucket,slot)`, unique `(day,seed)` | `(garden_id,day)`; frozen membership and mood |

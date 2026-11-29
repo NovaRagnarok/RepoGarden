@@ -276,6 +276,8 @@ test("paged queue survives pushes, failures and restart; hide promotes immediate
     release.resolve();
   }
   await pending;
+  assert.equal((await me()).inventory.length, 11);
+  repos = repos.filter((r) => r.id !== 11);
   await hook(f, "installation_repositories", payload, id);
   await f.refresh();
   await f.rollback();
@@ -502,3 +504,86 @@ test("missed lifecycle delivery is recovered by the installation status poll", a
     0,
   );
 });
+
+test("complete poll restores reselected repositories after a missed addition and preserves owner hides", async (t) => {
+  const f = await fixture(t);
+  await admitted(f);
+  const selected = [repo(17, 21, true), repo(17, 22, true)];
+  f.stub.stub.repositories = () => selected;
+  const headers = {
+    Cookie: cookies((await f.login()).response),
+    Origin: origin,
+  };
+  const read = async () =>
+    (await (await f.request("/v1/me", "GET", undefined, headers)).json())
+      .inventory;
+  const [visible, hidden] = await read();
+  assert.equal(
+    (
+      await f.request(
+        "/v1/me/creatures/" + hidden.seed,
+        "PUT",
+        { hidden: true },
+        headers,
+      )
+    ).status,
+    204,
+  );
+  await hook(f, "installation_repositories", {
+    installation: { id: 117 },
+    action: "removed",
+    repositories_removed: selected,
+  });
+  assert.deepEqual(await read(), []);
+  // The owner selected both again before polling. GitHub's addition delivery was missed.
+  await f.refresh();
+  assert.deepEqual(await read(), [visible, { ...hidden, state: "hidden" }]);
+});
+
+for (const action of ["disconnect", "revocation", "withdrawal"] as const) {
+  test(
+    action + " invalidates only the affected owner's pending callbacks",
+    async (t) => {
+      const f = await fixture(t);
+      await admitted(f);
+      await f.request("/v1/admin/invites/18", "PUT", undefined, f.operator);
+      const a = await f.login();
+      const headers = { Cookie: cookies(a.response), Origin: origin };
+      const pendingA = await f.startLogin();
+      const pendingB = await f.startLogin();
+      f.stub.id = 18;
+      f.stub.stub.installations = () => [];
+      const installB = await f.login();
+      f.stub.stub.installations = (id) => [installation(id)];
+      const result =
+        action === "revocation"
+          ? await hook(f, "github_app_authorization", {
+              action: "revoked",
+              sender: { id: 17 },
+            })
+          : await f.request(
+              action === "withdrawal" ? "/v1/me/garden" : "/v1/me/installation",
+              "DELETE",
+              undefined,
+              headers,
+            );
+      assert.equal(result.status, 204);
+      assert.equal(
+        (await installReturn(f, installB.response, 118)).headers.get(
+          "location",
+        ),
+        "/owner",
+      );
+      assert.equal(
+        (await pendingB()).response.headers.get("location"),
+        "/owner",
+      );
+      f.stub.id = 17;
+      await error((await pendingA()).response, "expired_or_used");
+      assert.equal(
+        (await f.login()).response.headers.get("location"),
+        "/owner",
+      );
+    },
+  );
+}

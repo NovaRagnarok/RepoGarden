@@ -182,7 +182,7 @@ export async function fixture(
     ]);
     return { Cookie: "session=" + id, Origin: origin };
   };
-  async function login(deny = false) {
+  async function startLogin(deny = false) {
     const start = await request("/auth/github/start", "POST", undefined, {
       Origin: origin,
     });
@@ -190,18 +190,24 @@ export async function fixture(
     const auth = new URL(start.headers.get("location")!);
 
     assert.equal(auth.searchParams.get("code_challenge_method"), "S256");
-    stub.challenge = auth.searchParams.get("code_challenge")!;
+    const challenge = auth.searchParams.get("code_challenge")!;
     const callback =
       "/auth/github/callback?state=" +
       auth.searchParams.get("state") +
       "&" +
       (deny ? "error=denied" : "code=ok");
     const cookies = { Cookie: start.headers.get("set-cookie")!.split(";")[0] };
-    return {
-      response: await request(callback, "GET", undefined, cookies),
-      callback,
-      cookies,
+    return async () => {
+      stub.challenge = challenge;
+      return {
+        response: await request(callback, "GET", undefined, cookies),
+        callback,
+        cookies,
+      };
     };
+  }
+  async function login(deny = false) {
+    return (await startLogin(deny))();
   }
   return {
     runtimeLogs,
@@ -220,6 +226,7 @@ export async function fixture(
     mode,
     seedOwner,
     login,
+    startLogin,
   };
 }
 export async function error(
