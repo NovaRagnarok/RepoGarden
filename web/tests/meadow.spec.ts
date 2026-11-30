@@ -45,8 +45,9 @@ test("world-encounter-goldens · all six compositions, facing, props and warm po
     const anchors = [pose.lead, pose.partner];
     const group = { seeds: order.map(i => seeds[i]),
       pose: order.map(i => ({ y: Number(anchors[i][1]) - 30, facing: anchors[i][2] as "left" | "right" })) };
-    for (const residents of [[v.a,v.b],[v.b,v.a]]) {
-      world.manifest = { ...world.manifest, day: v.day, residents: residents as Resident[], warmPairs: v.warm ? [[v.a.seed,v.b.seed]] : [] };
+    for (const pair of [[v.a,v.b],[v.b,v.a]]) {
+      const residents = (pair as Resident[]).map(resident => ({ ...resident, stage: null }));
+      world.manifest = { ...world.manifest, day: v.day, residents, warmPairs: v.warm ? [[v.a.seed,v.b.seed]] : [] };
       await page.goto("/");
       const stage = page.locator(".habitat-stage");
       const actors = stage.locator(".habitat-actor");
@@ -93,7 +94,7 @@ function pixelHash(bytes: number[]) {
 
 test("catalog portraits survive a cold atlas load, reload and roster reshuffle", async ({ page, world }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const residents = portraits.map(p => ({ seed: p.seed, mood: "unknown", name: null }));
+  const residents = portraits.map(p => ({ seed: p.seed, mood: "unknown", name: null, stage: null }));
   const setGarden = () => world.on("GET /v1/gardens/" + home.gardenId, {
     body: { gardenId: home.gardenId, creatures: residents },
   });
@@ -145,7 +146,7 @@ test("portraits retry a failed atlas decode on the next garden refresh", async (
   const portrait = portraits[0];
   const url = "/g/" + home.gardenId;
   world.on("GET /v1/gardens/" + home.gardenId, { body: {
-    gardenId: home.gardenId, creatures: [{ seed: portrait.seed, mood: "resting", name: null }],
+    gardenId: home.gardenId, creatures: [{ seed: portrait.seed, mood: "resting", name: null, stage: null }],
   } });
   const releaseFailure = Promise.withResolvers<void>();
   const atlas = /\/atlas-.*\.png$/;
@@ -216,7 +217,7 @@ test("catalog motion plants feet, closes only eye boxes and lifts a step in both
   const p = portraits[0];
   const { motion } = creatureFor(p.seed);
   world.on("GET /v1/gardens/" + home.gardenId, { body: { gardenId: home.gardenId,
-    creatures: [{ seed: p.seed, mood: "unknown", name: null }] } });
+    creatures: [{ seed: p.seed, mood: "unknown", name: null, stage: null }] } });
   await page.goto("/g/" + home.gardenId);
   const stage = page.locator(".habitat-stage");
   const canvas = page.getByRole("img", { name: p.name, exact: true });
@@ -277,12 +278,12 @@ test("world-small-populations · empty, solo, one garden and filtered clearing",
   await expect(page.getByRole("img")).toHaveCount(0);
   await expect(page.locator(".brand canvas")).toBeVisible();
   await expect(page.locator("main").getByRole("link", { name: "My garden" })).toHaveAttribute("href", "/owner");
-  world.manifest = { ...world.manifest, residents: [home as Resident], bucketCount: 1 };
+  world.manifest = { ...world.manifest, residents: [home], bucketCount: 1 };
   await page.reload();
   await expect(page.getByRole("img", { name: worldName(home.seed) })).toBeVisible();
   await page.locator(".habitat-stage").getByRole("button", { name: worldName(home.seed) }).focus();
   await expect(page.getByRole("link", { name: `Visit ${gardenName(home.gardenId)}'s garden`, exact: true })).toHaveAttribute("href", "/g/" + home.gardenId);
-  world.manifest.residents.push({ ...away, gardenId: home.gardenId } as Resident);
+  world.manifest.residents.push({ ...away, gardenId: home.gardenId });
   world.manifest.warmPairs = [];
   await page.reload();
   await expect(page.getByRole("img")).toHaveCount(2);

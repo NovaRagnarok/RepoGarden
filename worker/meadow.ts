@@ -1,4 +1,5 @@
 import { Context, collision, fail, guard, json, now, visible } from "./context";
+import { joinCreatureStage } from "./inventory";
 import {
   buildBuckets,
   warmPairsForBucket,
@@ -115,7 +116,9 @@ export async function meadow(
   const [count, slots, warm] = await c.env.DB.batch<Record<string, unknown>>([
     c.sql("SELECT manifest_day,manifest_bucket_count FROM settings WHERE id=1"),
     c.sql(
-      `SELECT garden_id gardenId,seed,mood FROM manifest_members WHERE day=?1 AND bucket=?2 AND ${visible("garden_id", "?3")} ORDER BY slot`,
+      `SELECT m.garden_id gardenId,m.seed,m.mood,maturity.stage
+       FROM manifest_members m ${joinCreatureStage("m.seed")}
+       WHERE m.day=?1 AND m.bucket=?2 AND ${visible("m.garden_id", "?3")} ORDER BY m.slot`,
       day,
       bucket,
       viewer,

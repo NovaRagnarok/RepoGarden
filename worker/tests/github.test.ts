@@ -2,7 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
+import { Response as ProviderResponse } from "miniflare";
 import { fixture, first, origin, error } from "./harness";
+import { maturityScore, stageForScore } from "../maturity";
+import { githubSeed } from "../../src/world/seed";
 import { repo, installation } from "../../tests/world/github-fixture";
 import { bindings } from "../../tests/world/github-fixture";
 type Fixture = Awaited<ReturnType<typeof fixture>>;
@@ -699,10 +702,10 @@ test("paused modes withdraw without promotion; reselect and unhide retain the se
   selected = all;
   await f.refresh();
   const after = await inventory();
-  assert.deepEqual(after.at(-1), { seed: initial[0].seed, state: "hidden" });
+  assert.deepEqual(after.at(-1), { ...initial[0], state: "hidden" });
   assert.equal((await hide(initial[0].seed, false)).status, 204);
   assert.deepEqual((await inventory()).at(-1), {
-    seed: initial[0].seed,
+    ...initial[0],
     state: "waiting",
   });
 });
@@ -1010,3 +1013,480 @@ test("paused modes refuse new gardens and preserve existing-owner sign-in and cl
     }
   }
 });
+
+const dayMs = 86400000;
+const emptyMaturity = { ageDays: 0, commits: 0, tags: 0, contributors: 0, starsAndForks: 0 };
+
+test("maturity uses step tiers at every input threshold and all stage boundaries", () => {
+  const tiers: Record<keyof typeof emptyMaturity, [number, number][]> = {
+    ageDays: [[7, 5], [30, 10], [180, 15], [365, 20], [730, 25]],
+    commits: [[5, 5], [20, 10], [100, 20], [500, 30], [2000, 40]],
+    tags: [[1, 5], [3, 10], [10, 15]],
+    contributors: [[2, 3], [4, 6], [10, 10]],
+    starsAndForks: [[1, 2], [5, 4], [25, 7], [100, 10]],
+  };
+  for (const [input, points] of Object.entries(tiers)) {
+    let previous = 0;
+    for (const [threshold, score] of points) {
+      assert.equal(maturityScore({ ...emptyMaturity, [input]: threshold - 1 }), previous);
+      assert.equal(maturityScore({ ...emptyMaturity, [input]: threshold }), score);
+      previous = score;
+    }
+  }
+  assert.equal(maturityScore({ ageDays: 1000, commits: 2000, tags: 10, contributors: 10, starsAndForks: 100 }), 100);
+  for (const [score, stage] of [[0, 1], [19, 1], [20, 2], [39, 2], [40, 3], [64, 3], [65, 4], [100, 4]])
+    assert.equal(stageForScore(score), stage);
+});
+
+function maturityRepo(id: number, fields: {
+  created_at?: string;
+  stargazers_count?: number;
+  forks_count?: number;
+  archived?: boolean;
+} = {}) {
+  const name = "PRIVATE_MATURITY_" + id;
+  return {
+    ...repo(17, id, true),
+    name,
+    full_name: "fixture/" + name,
+    html_url: "https://github.com/fixture/" + name,
+    created_at: "2026-11-29T11:00:00Z",
+    stargazers_count: 0,
+    forks_count: 0,
+    ...fields,
+  };
+}
+
+function stats(total: number, id = 1, login = "PRIVATE_CONTRIBUTOR_" + id, type = "User") {
+  return { total, author: { id, login, type } };
+}
+
+const tags = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({ name: "PRIVATE_TAG_" + i }));
+const noContent = (status: number) => new ProviderResponse(null, { status });
+const successfulReading = async () => ProviderResponse.json([]);
+const failedTransport = async () => new ProviderResponse(null, {
+  status: 502, headers: { "x-fixture-network-error": "1" },
+});
+
+async function startMaturity(t: Parameters<typeof fixture>[0]) {
+  const f = await fixture(t);
+  await f.mode("open");
+  const provider = f.stub.stub;
+  provider.repositories = () => [maturityRepo(17)];
+  const signIn = async () => {
+    const login = await f.login();
+    assert.equal(login.response.headers.get("location"), "/owner");
+    return { Cookie: cookies(login.response), Origin: origin };
+  };
+  const inventory = async (headers: Awaited<ReturnType<typeof signIn>>) =>
+    (await (await f.request("/v1/me", "GET", undefined, headers)).json()).inventory;
+  const refresh = async (advance = 0) => {
+    f.clock.ms += advance;
+    await f.request("/v1/meadow"); // Sets the fixture clock for scheduled requests.
+    await f.refresh();
+  };
+  const stages = () => f.db.prepare(
+    "SELECT stage,highest_stage,stage_reached_at,seen_stage FROM tracked_repos WHERE repo_id=17",
+  ).first();
+  return { f, provider, signIn, inventory, refresh, stages };
+}
+
+test("complete readings promote a retained private creature and sessions claim only the current unseen stage", async (t) => {
+  const { f, provider, signIn, inventory, refresh, stages } = await startMaturity(t);
+  provider.enrichment = async (_, kind) => kind === "stats" ? noContent(204) : ProviderResponse.json([]);
+  const owner = await signIn();
+  const garden = await f.db.prepare("SELECT id FROM gardens").first<string>("id");
+  const seed = await githubSeed(bindings.CREATURE_SEED_SECRET, garden!, 17);
+  const readGarden = async () => (await (await f.request("/v1/gardens/" + garden)).json()).creatures;
+  const readMeadow = async () => (await (await f.request("/v1/meadow")).json()).residents;
+  const visibility = (hidden: boolean) =>
+    f.request("/v1/me/creatures/" + seed, "PUT", { hidden }, owner);
+  const acknowledge = (stage: number, headers = owner) =>
+    f.request("/v1/me/creatures/" + seed + "/acknowledge-stage", "POST", { stage }, headers);
+  const acknowledged = async (stage: number, headers = owner) => {
+    const response = await acknowledge(stage, headers);
+    assert.equal(response.status, 200);
+    return (await response.json()).acknowledged;
+  };
+  const assertStage = async (stage: number, seen: number, time = f.clock.ms / 1000) =>
+    assert.deepEqual(await stages(), {
+      stage, highest_stage: stage, stage_reached_at: time, seen_stage: seen,
+    });
+
+  await assertStage(1, 1);
+  assert.deepEqual(await inventory(owner), [{ seed, stage: 1, unseenStage: null, state: "public" }]);
+  assert.deepEqual(await readGarden(), [{ seed, mood: "active", stage: 1, name: null }]);
+  assert.deepEqual(await readMeadow(), [{ gardenId: garden, seed, mood: "active", stage: 1 }]);
+  assert.equal(await acknowledged(1), false);
+
+  // 15 age + 20 commits + 5 tags = 40. The second alias of the same
+  // human, a [bot] login with type User, a Bot and a null author add no humans.
+  provider.repositories = () => [maturityRepo(17, { created_at: "2026-01-01T00:00:00Z" })];
+  provider.enrichment = async (_, kind) => ProviderResponse.json(kind === "tags" ? tags(1) : [
+    stats(80), stats(10, 1, "PRIVATE_CONTRIBUTOR_ALIAS"),
+    stats(5, 2, "PRIVATE_CONTRIBUTOR[BOT]"), stats(3, 3, "PRIVATE_NONUSER", "Bot"),
+    { author: null, total: 2 },
+  ]);
+  await refresh(dayMs + 12000);
+  await assertStage(3, 1);
+  assert.deepEqual(await inventory(owner), [{ seed, stage: 3, unseenStage: 3, state: "public" }]);
+
+  const otherSession = await signIn();
+  const before = (await readMeadow()).find((r) => r.seed === seed);
+  provider.repositories = () => [maturityRepo(17, {
+    created_at: "2022-01-02T03:04:05Z", stargazers_count: 58143, forks_count: 29147, archived: true,
+  })];
+  provider.enrichment = async (_, kind) => ProviderResponse.json(
+    kind === "tags" ? tags(10) : [stats(47891)],
+  );
+  // Read the new day's manifest before the promotion.
+  f.clock.ms += dayMs + 12000;
+  const morning = await readMeadow();
+  assert.equal(morning.find((r) => r.seed === seed).stage, before.stage);
+  await f.refresh();
+  const reached = f.clock.ms / 1000;
+  await assertStage(4, 1);
+  assert.deepEqual(await readMeadow(), morning.map((r) => ({ ...r, stage: 4 })));
+  assert.equal((await readGarden())[0].stage, 4);
+  assert.equal(await acknowledged(3, otherSession), false);
+  assert.equal(await acknowledged(2, owner), false);
+  await error(await acknowledge(5), "invalid_request");
+  await error(await acknowledge(4, { ...owner, Origin: "https://elsewhere.invalid" }), "forbidden");
+  await error(await acknowledge(4, {} as typeof owner), "unauthenticated");
+  assert.deepEqual((await Promise.all([acknowledged(4), acknowledged(4, otherSession)])).sort(), [false, true]);
+  await assertStage(4, 4, reached);
+  assert.deepEqual(await inventory(owner), [{ seed, stage: 4, unseenStage: null, state: "public" }]);
+
+  assert.equal((await visibility(true)).status, 204);
+  assert.deepEqual(await readGarden(), []);
+  provider.repositories = () => [maturityRepo(17, { archived: true })];
+  provider.enrichment = successfulReading;
+  await refresh(dayMs + 12000);
+  await assertStage(4, 4, reached);
+  assert.deepEqual(await inventory(owner), [{ seed, stage: 4, unseenStage: null, state: "hidden" }]);
+  assert.equal((await visibility(false)).status, 204);
+  provider.repositories = () => [];
+  await refresh();
+  assert.deepEqual(await inventory(owner), []);
+  await assertStage(4, 4, reached);
+  await f.rollback();
+  provider.repositories = () => [maturityRepo(17)];
+  await refresh(dayMs + 12000);
+  await assertStage(4, 4, reached);
+  assert.deepEqual(await inventory(owner), [{ seed, stage: 4, unseenStage: null, state: "public" }]);
+
+  const rows = await f.db.batch([
+    f.db.prepare("SELECT * FROM tracked_repos"),
+    f.db.prepare("SELECT * FROM installations"),
+    f.db.prepare("SELECT * FROM creatures"),
+    f.db.prepare("SELECT * FROM manifest_members"),
+  ]);
+  const checked = JSON.stringify([rows.map((r) => r.results), await inventory(owner),
+    await readGarden(), await readMeadow(), f.runtimeLogs]);
+  assert.doesNotMatch(checked, /PRIVATE_|58143|29147|47891|2022-01-02T03:04:05Z|maturityScore/);
+  const names = await (await f.request("/v1/me/repository-names", "GET", undefined, owner)).json();
+  assert.deepEqual(names, { available: true, names: [{ seed, name: "PRIVATE_MATURITY_17" }] });
+});
+
+test("incomplete response combinations keep stage and mood without a second dispatch after unknown stats", async (t) => {
+  const { f, provider, signIn, refresh, stages } = await startMaturity(t);
+  const calls: string[] = [];
+  let readStats = successfulReading;
+  let readTags = successfulReading;
+  provider.enrichment = async (_, kind) => {
+    calls.push(kind);
+    return (kind === "stats" ? readStats : readTags)();
+  };
+  let advance = 0;
+  for (const [label, getStats, getTags, expected] of [
+    ["stats ready", async () => noContent(202), successfulReading, ["stats"]],
+    ["stats forbidden", async () => noContent(403), successfulReading, ["stats"]],
+    ["stats gone", async () => noContent(404), successfulReading, ["stats"]],
+    ["stats limited", async () => noContent(429), successfulReading, ["stats"]],
+    ["stats upstream failure", async () => noContent(503), successfulReading, ["stats"]],
+    ["stats redirect", async () => new ProviderResponse(null, { status: 302, headers: {
+      Location: "https://api.github.com/repos/fixture/PRIVATE_MATURITY_17/tags?per_page=10",
+    } }), successfulReading, ["stats"]],
+    ["stats transport", failedTransport, successfulReading, ["stats"]],
+    ["stats malformed JSON", async () => new ProviderResponse("{", { status: 200 }), successfulReading, ["stats"]],
+    ["stats not an array", async () => ProviderResponse.json({}), successfulReading, ["stats"]],
+    ["stats malformed total", async () => ProviderResponse.json([stats(-1)]), successfulReading, ["stats"]],
+    ["stats malformed author", async () => ProviderResponse.json([{ total: 5, author: {} }]), successfulReading, ["stats"]],
+    ["tags no content", successfulReading, async () => noContent(204), ["stats", "tags"]],
+    ["tags ready", successfulReading, async () => noContent(202), ["stats", "tags"]],
+    ["tags forbidden", successfulReading, async () => noContent(403), ["stats", "tags"]],
+    ["tags limited", successfulReading, async () => noContent(429), ["stats", "tags"]],
+    ["tags missing", successfulReading, async () => noContent(404), ["stats", "tags"]],
+    ["tags upstream failure", successfulReading, async () => noContent(502), ["stats", "tags"]],
+    ["tags transport", successfulReading, failedTransport, ["stats", "tags"]],
+    ["tags redirect", successfulReading, async () => new ProviderResponse(null, { status: 307, headers: {
+      Location: "https://api.github.com/repos/fixture/PRIVATE_MATURITY_17/stats/contributors",
+    } }), ["stats", "tags"]],
+    ["tags malformed JSON", successfulReading, async () => new ProviderResponse("[", { status: 200 }), ["stats", "tags"]],
+    ["tags malformed row", successfulReading, async () => ProviderResponse.json([null]), ["stats", "tags"]],
+    ["tags oversized page", successfulReading, async () => ProviderResponse.json(tags(11)), ["stats", "tags"]],
+  ] as const) {
+    calls.length = 0;
+    readStats = getStats;
+    readTags = getTags;
+    await refresh(advance);
+    if (!advance) await signIn();
+    advance = dayMs + 12000;
+    assert.deepEqual(calls, expected, label);
+    assert.deepEqual(await stages(), {
+      stage: null, highest_stage: null, stage_reached_at: null, seen_stage: null,
+    }, label);
+    const record = await f.db.prepare(
+      "SELECT r.selected,r.mood,i.failures FROM tracked_repos r JOIN installations i USING(garden_id)",
+    ).first();
+    assert.deepEqual(record, { selected: 1, mood: f.clock.ms / dayMs >
+      Date.parse("2026-12-04T00:00:00Z") / dayMs ? "resting" : "active", failures: 0 }, label);
+  }
+  readStats = successfulReading;
+  readTags = successfulReading;
+  await refresh(advance);
+  const complete = await stages();
+  assert.ok(complete?.stage);
+  readStats = async () => ProviderResponse.json([stats(2000)]);
+  readTags = async () => noContent(503);
+  await refresh(advance);
+  assert.deepEqual(await stages(), complete);
+});
+
+test("maturity validates the inventory inputs and counts distinct human contributors", async (t) => {
+  const { f, provider, signIn, refresh, stages } = await startMaturity(t);
+  const variants = [
+    maturityRepo(17, { created_at: "2026-02-30T00:00:00Z" }),
+    maturityRepo(18, { created_at: "2026-11-30T00:00:00Z" }),
+    maturityRepo(19, { stargazers_count: -1 }),
+    maturityRepo(20, { forks_count: 0.5 }),
+    { ...maturityRepo(21), forks_count: "1" },
+  ];
+  provider.repositories = () => variants as ReturnType<typeof provider.repositories>;
+  const calls: number[] = [];
+  provider.enrichment = async (id) => {
+    calls.push(id);
+    return ProviderResponse.json([]);
+  };
+  await signIn();
+  assert.deepEqual(calls, []);
+  assert.equal(await f.db.prepare("SELECT count(*) FROM creatures").first("count(*)"), variants.length);
+  assert.equal((await stages())?.stage, null);
+
+  provider.pageSize = 1;
+  provider.failPage = 2;
+  provider.repositories = () => [maturityRepo(17, { stargazers_count: 1 }), maturityRepo(22)];
+  await refresh();
+  assert.deepEqual(calls, []);
+  assert.equal(await f.db.prepare("SELECT count(*) FROM creatures").first("count(*)"), variants.length);
+  provider.failPage = 0;
+  provider.repositories = () => [maturityRepo(17, { stargazers_count: 1 })];
+
+  let contributors = [stats(10), stats(10, 1, "PRIVATE_ALIAS"), stats(0, 2, "agent[bot]")];
+  provider.enrichment = async (_, kind) =>
+    ProviderResponse.json(kind === "stats" ? contributors : tags(1));
+  await refresh(3600000);
+  assert.equal((await stages())?.stage, 1); // 10 + 5 + 2 = 17.
+  // Keep age, commits and tags in their old tiers. A second human contributes
+  // just enough to reach stage two.
+  contributors = [stats(10), stats(10, 3)];
+  await refresh(dayMs + 12000);
+  assert.equal((await stages())?.stage, 2);
+});
+
+test("bounded enrichment advances never-attempted hidden and waiting repos before retries", async (t) => {
+  const { f, provider, signIn, refresh, inventory } = await startMaturity(t);
+  provider.repositories = () => [
+    ...Array.from({ length: 48 }, (_, i) => repo(17, i + 1, true)),
+    ...[54, 53, 52, 51, 50, 49].map((id) => maturityRepo(id)),
+  ];
+  const calls: [number, string][] = [];
+  const start = f.clock.ms / 1000;
+  provider.enrichment = async (id, kind) => {
+    calls.push([id, kind]);
+    if (id === 50 && kind === "stats") {
+      f.clock.ms += 4000;
+      await f.request("/v1/meadow");
+    }
+    return ProviderResponse.json([]);
+  };
+  const owner = await signIn();
+  assert.deepEqual(calls, [49, 50, 51, 52].flatMap((id) => [[id, "stats"], [id, "tags"]]));
+  assert.deepEqual((await f.db.prepare(
+    "SELECT enrichment_due_at AS due FROM tracked_repos WHERE repo_id BETWEEN 49 AND 52 ORDER BY repo_id",
+  ).all()).results, [12, 12, 16, 16].map((offset) => ({ due: start + 86400 + offset })));
+  const garden = await f.db.prepare("SELECT id FROM gardens").first<string>("id");
+  const seed = await githubSeed(bindings.CREATURE_SEED_SECRET, garden!, 53);
+  assert.equal((await f.request("/v1/me/creatures/" + seed, "PUT", { hidden: true }, owner)).status, 204);
+  await refresh(4 * 3600000);
+  assert.deepEqual(calls.slice(8), [53, 54].flatMap((id) => [[id, "stats"], [id, "tags"]]));
+  const rows = await inventory(owner);
+  assert.deepEqual(rows.find((r) => r.seed === seed), { seed, state: "hidden", stage: 1, unseenStage: null });
+  assert.equal(rows.filter((r) => r.state === "waiting" && r.stage === 1).length, 3);
+});
+
+test("durable claims reserve both slots through restart and overlapping manual and scheduled syncs", async (t) => {
+  const { f, provider, signIn, refresh, stages } = await startMaturity(t);
+  provider.repositories = () => [];
+  await signIn();
+  provider.repositories = () => [maturityRepo(17)];
+  const calls: { time: number; kind: string }[] = [];
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  provider.enrichment = async (_, kind) => {
+    calls.push({ time: f.clock.ms, kind });
+    if (calls.length === 1) {
+      entered.resolve();
+      await release.promise;
+    }
+    return ProviderResponse.json([]);
+  };
+  const start = f.clock.ms;
+  const ongoing = refresh();
+  await entered.promise;
+  try {
+    // A new complete inventory commits while this attempt is in flight.
+    // Neither its newer marker nor an additional scheduled poll resets the claim.
+    await signIn();
+    await refresh();
+    assert.deepEqual(calls, [{ time: start, kind: "stats" }]);
+  } finally {
+    release.resolve();
+    await ongoing;
+  }
+  assert.equal((await stages())?.stage, null);
+  assert.deepEqual(calls, [{ time: start, kind: "stats" }]);
+
+  await f.rollback();
+  await refresh(dayMs + 11999);
+  await signIn();
+  assert.equal(calls.length, 1);
+  await refresh(1);
+  assert.deepEqual(calls.slice(1), [
+    { time: start + dayMs + 12000, kind: "stats" },
+    { time: start + dayMs + 12000, kind: "tags" },
+  ]);
+  assert.equal((await stages())?.stage, 1);
+
+  // The two-call cap holds for every interval with one of its ends on
+  // an observed dispatch, including the adjacent rolling-day boundary.
+  for (const { time } of calls)
+    assert.ok(calls.filter((call) => time - dayMs <= call.time && call.time <= time).length <= 2);
+});
+
+test("a delayed stats response cannot dispatch tags once its claim deadline passes", async (t) => {
+  const { f, provider, signIn, refresh, stages } = await startMaturity(t);
+  provider.repositories = () => [];
+  await signIn();
+  provider.repositories = () => [maturityRepo(17)];
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const calls: string[] = [];
+  provider.enrichment = async (_, kind) => {
+    calls.push(kind);
+    if (calls.length === 1) {
+      entered.resolve();
+      await release.promise;
+    }
+    return ProviderResponse.json([]);
+  };
+  const pending = refresh();
+  await entered.promise;
+  try {
+    f.clock.ms += 12000;
+    await f.request("/v1/meadow");
+  } finally {
+    release.resolve();
+    await pending;
+  }
+  assert.deepEqual(calls, ["stats"]);
+  assert.equal((await stages())?.stage, null);
+  await refresh(dayMs - 1);
+  assert.deepEqual(calls, ["stats"]);
+  await refresh(1);
+  assert.deepEqual(calls, ["stats", "stats", "tags"]);
+});
+
+test("enrichment rate limits stop the installation pass and survive refresh and restart", async (t) => {
+  const { f, provider, signIn, refresh } = await startMaturity(t);
+  provider.repositories = () => [maturityRepo(17), maturityRepo(18), maturityRepo(19)];
+  const calls: [number, string][] = [];
+  const start = f.clock.ms / 1000;
+  provider.enrichment = async (id, kind) => {
+    calls.push([id, kind]);
+    if (id === 17 && kind === "stats") return ProviderResponse.json([]);
+    if (id === 17 && kind === "tags")
+      return new ProviderResponse(null, { status: 429, headers: {
+        "Retry-After": "3600", "X-RateLimit-Reset": String(start + 7200),
+      } });
+    if (id === 18)
+      return new ProviderResponse(null, { status: 403, headers: {
+        "Retry-After": new Date((start + 9000) * 1000).toUTCString(),
+        "X-RateLimit-Reset": String(start + 7250),
+      } });
+    return noContent(429); // No usable timing headers.
+  };
+  await signIn();
+  assert.deepEqual(calls, [[17, "stats"], [17, "tags"]]);
+  const delay = () => f.db.prepare("SELECT enrichment_due_at,failures FROM installations").first();
+  assert.deepEqual(await delay(), { enrichment_due_at: start + 7200, failures: 0 });
+  await f.rollback();
+  await refresh(7199999);
+  await signIn();
+  assert.equal(calls.length, 2);
+  await refresh(1);
+  assert.deepEqual(calls.at(-1), [18, "stats"]);
+  assert.deepEqual(await delay(), { enrichment_due_at: start + 9000, failures: 0 });
+  await refresh(1800000);
+  assert.deepEqual(calls.at(-1), [19, "stats"]);
+  assert.deepEqual(await delay(), { enrichment_due_at: start + 9300, failures: 0 });
+  assert.equal(calls.length, 4);
+});
+
+for (const action of ["deselect", "suspend", "disconnect"] as const) {
+  test(action + " takes effect while a mature reading is in flight", async (t) => {
+    const { f, provider, signIn, refresh, stages } = await startMaturity(t);
+    const owner = await signIn(); // A 202 leaves the creature unclassified.
+    const garden = await f.db.prepare("SELECT id FROM gardens").first<string>("id");
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    provider.enrichment = async (_, kind) => {
+      if (kind === "stats") return ProviderResponse.json([stats(2000)]);
+      entered.resolve();
+      await release.promise;
+      return ProviderResponse.json(tags(10));
+    };
+    const pending = refresh(dayMs + 12000);
+    await entered.promise;
+    const checkRemoved = async () => {
+      const roster = await (await f.request("/v1/gardens/" + garden)).json();
+      assert.deepEqual(roster.creatures, []);
+      assert.deepEqual((await (await f.request("/v1/meadow")).json()).residents, []);
+    };
+    try {
+      if (action === "deselect") {
+        provider.repositories = () => [];
+        assert.equal((await hook(f, "installation_repositories", {
+          action: "removed", installation: { id: 117 }, repositories_removed: [{ id: 17 }],
+        })).status, 204);
+      } else if (action === "suspend") {
+        provider.suspended = true;
+        assert.equal((await hook(f, "installation", {
+          action: "suspend", installation: { id: 117 },
+        })).status, 204);
+      } else {
+        assert.equal((await f.request("/v1/me/installation", "DELETE", undefined, owner)).status, 204);
+      }
+      await checkRemoved();
+    } finally {
+      release.resolve();
+      await pending;
+    }
+    if (action === "disconnect") assert.equal(await stages(), null);
+    else assert.deepEqual(await stages(), {
+      stage: null, highest_stage: null, stage_reached_at: null, seen_stage: null,
+    });
+    await checkRemoved();
+  });
+}

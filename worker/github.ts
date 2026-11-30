@@ -1,4 +1,5 @@
 import { base64, fail, now, Failure, type Env } from "./context";
+import { isRepoId } from "../src/world/snapshot";
 
 export class UpstreamError extends Failure {
   constructor(
@@ -8,6 +9,21 @@ export class UpstreamError extends Failure {
     super("upstream_unavailable");
   }
 }
+function retryAt(headers: Headers) {
+  const retry = headers.get("Retry-After")?.trim() ?? "";
+  const reset = headers.get("X-RateLimit-Reset")?.trim() ?? "";
+  const time = now();
+  const after = /^\d+$/.test(retry)
+    ? time + Number(retry)
+    : Math.ceil(Date.parse(retry) / 1000);
+  return Math.max(
+    Number.isSafeInteger(after) && after > time ? after : 0,
+    /^\d+$/.test(reset) && Number.isSafeInteger(Number(reset)) && Number(reset) > time
+      ? Number(reset)
+      : 0,
+  );
+}
+
 export async function github(url: string, init?: RequestInit) {
   const headers = new Headers(init?.headers);
   headers.set("Accept", "application/json");
@@ -18,21 +34,57 @@ export async function github(url: string, init?: RequestInit) {
     ...init,
     headers,
     redirect: "manual",
-    signal: AbortSignal.timeout(10000),
+    signal: init?.signal ?? AbortSignal.timeout(10000),
   });
   if (!response.ok) {
     const limited = [403, 429].includes(response.status);
     throw new UpstreamError(
       response.status,
-      limited
-        ? Math.max(
-            Number(response.headers.get("x-ratelimit-reset")) || 0,
-            now() + (Number(response.headers.get("retry-after")) || 0),
-          )
-        : 0,
+      limited ? retryAt(response.headers) : 0,
     );
   }
   return response;
+}
+
+export const isCount = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+function object(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+export async function contributorStats(response: Response) {
+  if (response.status === 204) return { commits: 0, contributors: 0 };
+  if (response.status !== 200) return null;
+  const rows = await response.json<unknown>();
+  if (!Array.isArray(rows)) return null;
+  let commits = 0;
+  const humans = new Set<number>();
+  for (const value of rows) {
+    const row = object(value);
+    if (!row || !isCount(row.total)) return null;
+    commits += row.total;
+    if (!Number.isSafeInteger(commits)) return null;
+    if (row.author === null) continue;
+    const author = object(row.author);
+    if (!author || !isRepoId(author.id) || typeof author.login !== "string" ||
+        !author.login || typeof author.type !== "string" || !author.type) return null;
+    if (author.type === "User" && !author.login.toLowerCase().endsWith("[bot]"))
+      humans.add(author.id);
+  }
+  return { commits, contributors: humans.size };
+}
+
+export async function tagCount(response: Response) {
+  if (response.status !== 200) return null;
+  const rows = await response.json<unknown>();
+  if (!Array.isArray(rows) || rows.length > 10) return null;
+  return rows.every((value) => {
+    const name = object(value)?.name;
+    return typeof name === "string" && name.length > 0;
+  }) ? rows.length : null;
 }
 export class InactiveInstallation extends Error {
   constructor(readonly suspended: boolean) {

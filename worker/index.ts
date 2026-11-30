@@ -19,6 +19,7 @@ import { destination } from "./links";
 import { rollover, meadow } from "./meadow";
 import { manage, poll, webhook } from "./lifecycle";
 import { social } from "./social";
+import { joinCreatureStage } from "./inventory";
 
 async function admin(c: Context) {
   const presented = c.req.headers.get("Authorization");
@@ -173,8 +174,9 @@ async function route(c: Context, ctx: ExecutionContext) {
       (
         await c
           .sql(
-            `SELECT g.github_id,c.seed,c.mood,c.public_repo_id FROM gardens g LEFT JOIN creatures c ON c.garden_id=g.id
-   WHERE g.id=?1 AND hidden=0 AND ${visible("g.id", "?2")} ORDER BY seed`,
+            `SELECT g.github_id,c.seed,c.mood,c.public_repo_id,maturity.stage
+             FROM gardens g LEFT JOIN creatures c ON c.garden_id=g.id ${joinCreatureStage("c.seed")}
+             WHERE g.id=?1 AND g.hidden=0 AND ${visible("g.id", "?2")} ORDER BY c.seed`,
             match[1],
             viewer,
           )
@@ -228,6 +230,7 @@ async function route(c: Context, ctx: ExecutionContext) {
         .map((r) => ({
           seed: r.seed,
           mood: r.mood,
+          stage: r.stage,
           name:
             r.public_repo_id &&
             found.some(

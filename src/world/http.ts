@@ -18,6 +18,9 @@ const token = (v: unknown): v is string => typeof v === "string" && v.length > 0
 const bool = (v: unknown): v is boolean => typeof v === "boolean";
 const yes = (v: unknown): v is true => v === true;
 const uint = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+export type Stage = 1 | 2 | 3 | 4;
+const stage = (v: unknown): v is Stage => v === 1 || v === 2 || v === 3 || v === 4;
+const nullableStage = (v: unknown): v is Stage | null => v === null || stage(v);
 export const WORLD_MODE_HEADER = "World-Mode";
 export const PUBLIC_GARDEN_CAP = 50;
 export const signInMessages = {
@@ -37,7 +40,7 @@ const day = (v: unknown): v is string => typeof v === "string" && v.length === 1
   /^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
 const manifest = shape({
   day, version: (v: unknown) => v === 1, bucket: uint, bucketCount: uint,
-  residents: list(shape({ gardenId: isGardenId, seed: isSeed, mood: isMood }), 48),
+  residents: list(shape({ gardenId: isGardenId, seed: isSeed, mood: isMood, stage: nullableStage }), 48),
   warmPairs: list((v: unknown): v is [string, string] => Array.isArray(v) && v.length === 2 && v.every(isSeed))
 });
 const modeBody = shape({ mode: isWorldMode });
@@ -51,15 +54,16 @@ export const routes = {
   "GET /assets/:file": route(none, (v: unknown): v is Uint8Array => v instanceof Uint8Array),
   "POST /auth/github/start": route(none, none), "GET /auth/github/callback": route(none, none),
   "GET /v1/me": route(none, shape({ gardenId: isGardenId, mode: isWorldMode, connected: bool, publicGarden: bool, retrying: bool, settingsUrl: (v: unknown): v is string | null => v === null || typeof v === "string" && /^https:\/\/github\.com\/settings\/installations\/[1-9]\d*$/.test(v),
-    inventory: list(shape({seed: isSeed, state: inventoryState})) })),
+    inventory: list(shape({seed: isSeed, state: inventoryState, stage: nullableStage, unseenStage: nullableStage})) })),
   "GET /v1/me/repository-names": route(none, shape({
     available: bool, names: list(shape({ seed: isSeed, name: token }))
   })),
   "DELETE /v1/me/session": route(none, none),
   "DELETE /v1/me/installation": route(none, none),
   "PUT /v1/me/creatures/:s": route(hidden, none),
+  "POST /v1/me/creatures/:s/acknowledge-stage": route(shape({ stage }), shape({ acknowledged: bool })),
   "DELETE /v1/me/garden": route(none, none),
-  "GET /v1/gardens/:G": route(none, shape({ gardenId: isGardenId, creatures: list(shape({ seed: isSeed, mood: isMood, name: (v: unknown): v is string | null => v === null || token(v) }), PUBLIC_GARDEN_CAP) })),
+  "GET /v1/gardens/:G": route(none, shape({ gardenId: isGardenId, creatures: list(shape({ seed: isSeed, mood: isMood, stage: nullableStage, name: (v: unknown): v is string | null => v === null || token(v) }), PUBLIC_GARDEN_CAP) })),
   "GET /v1/gardens/:G/links/:s": route(none, none), "GET /v1/meadow": route(none, manifest),
   "POST /v1/waves": route(shape({ fromSeed: isSeed, toGardenId: isGardenId, toSeed: isSeed, day }), shape({ waveId: isRepoId, day })),
   "GET /v1/me/inbox": route(none, shape({ items: list(shape({ waveId: isRepoId, day, fromGardenId: isGardenId, fromSeed: isSeed, toSeed: isSeed }), 20), nextBefore: cursor })),

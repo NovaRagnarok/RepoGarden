@@ -164,7 +164,8 @@ export async function manage(c: Context, owner: Owner) {
   if (method === "GET" && path === "/v1/me") {
     const inventory = await c
       .sql(
-        `SELECT r.seed,CASE WHEN r.hidden THEN 'hidden' WHEN c.seed IS NULL THEN 'waiting' ELSE 'public' END state
+        `SELECT r.seed,CASE WHEN r.hidden THEN 'hidden' WHEN c.seed IS NULL THEN 'waiting' ELSE 'public' END state,
+        r.stage, CASE WHEN r.stage > COALESCE(r.seen_stage,0) THEN r.stage END unseenStage
       FROM tracked_repos r LEFT JOIN creatures c ON c.seed=r.seed WHERE r.garden_id=? AND selected ORDER BY ordinal,repo_id`,
         garden,
       )
@@ -212,6 +213,18 @@ export async function manage(c: Context, owner: Owner) {
         : c.sql("DELETE FROM installations WHERE garden_id=?", garden),
     ]);
     return empty();
+  }
+  const ackSeed = path.match(/^\/v1\/me\/creatures\/([a-f0-9]{64})\/acknowledge-stage$/)?.[1];
+  if (method === "POST" && ackSeed) {
+    const { stage } = await c.body("POST /v1/me/creatures/:s/acknowledge-stage");
+    const result = await c.sql(
+      `UPDATE tracked_repos SET seen_stage=?1
+       WHERE garden_id=?2 AND seed=?3 AND selected AND stage=?1 AND COALESCE(seen_stage,0)<?1
+         AND EXISTS(SELECT 1 FROM installations WHERE garden_id=?2 AND suspended=0)
+         AND EXISTS(SELECT 1 FROM credentials WHERE garden_id=?2 AND digest=?4 AND kind='session' AND expires_at>?5)`,
+      stage, garden, ackSeed, owner.digest, now(),
+    ).run();
+    return json({ acknowledged: result.meta.changes === 1 });
   }
   const seed = path.match(/^\/v1\/me\/creatures\/([a-f0-9]{64})$/)?.[1];
   if (method === "PUT" && seed) {
@@ -261,7 +274,7 @@ async function repositoryNames(c: Context, owner: Owner) {
   if (!installation) return unavailable();
   let repos;
   try {
-    repos = await installationRepositories(c, installation.installation_id, owner.github_id);
+    ({ repos } = await installationRepositories(c, installation.installation_id, owner.github_id));
   } catch {
     return unavailable();
   }

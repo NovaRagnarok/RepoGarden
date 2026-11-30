@@ -55,6 +55,29 @@ Browser sessions last seven days. Browser-bound login and install intents expire
 
 The first 50 eligible repositories get public slots. Hiding or removing one frees a slot. New public residents join an available clearing immediately. Each clearing holds up to 48 residents. Midnight UTC reshuffles the clearings and recalculates warm pairs. Closed and read-only operation still permits withdrawal and signed cleanup.
 
+## Creature stages
+
+Migration 0006 adds nullable stage state to the retained inventory and persists
+enrichment cooldowns. It keeps the previous release's reads and named-column
+writes compatible. Keep migrated D1 when rolling back. Ship the Worker and
+matching browser assets in the same release. An already-open tab using the other
+response shape needs a reload in either direction.
+
+After committing a complete inventory, sync uses the same Metadata-read token
+to check contributor stats and the first page of tags. The initial pass checks
+up to four eligible repositories in oldest-attempt order, starting with
+repositories that have never been checked. Hidden and waiting selections can
+grow. Each claim reserves both requests until 24 hours after its dispatch
+deadline. A rate-limit response also delays enrichment across the installation.
+Failed or incomplete readings preserve stage and mood. Names, URLs, tag strings,
+contributor identities, raw maturity inputs and scores stay out of storage and
+logs.
+
+The first complete reading is already seen. Later advances expose an unseen
+stage to the owner. The acknowledge-stage endpoint reports whether that exact
+stage was claimed, so concurrent sessions display it once. The meadow reads
+the live stage alongside its existing daily placement and mood snapshot.
+
 ## Rollover measurement
 
 The local admission rehearsal used 50 gardens at the 50-creature cap and

@@ -2,21 +2,25 @@ import { readFile } from "node:fs/promises";
 import { expect, test as base } from "@playwright/test";
 import type { Request } from "@playwright/test";
 import { gardenName, worldName } from "../../src/world/identity";
-import { WORLD_MODE_HEADER } from "../../src/world/http";
+import { routes, WORLD_MODE_HEADER } from "../../src/world/http";
+import type { ResponseBody } from "../../src/world/http";
 import type { Mode } from "../api";
-import { type Manifest } from "../../src/world/meadow";
 import manifests from "../../tests/world/fixtures/manifest.json" with { type: "json" };
 import wire from "../../tests/world/fixtures/http.json" with { type: "json" };
 
 const output = new URL("../../.world/web/", import.meta.url);
 const origin = "http://127.0.0.1:4173";
-export const [home, away] = manifests.populated.residents;
+const populated = manifests.populated;
+if (!routes["GET /v1/meadow"].response(populated))
+  throw new Error("Invalid meadow fixture");
+const defaultManifest: ResponseBody<"GET /v1/meadow"> = populated;
+export const [home, away] = defaultManifest.residents;
 export { expect, gardenName, worldName, manifests, wire };
 export const pathOf = (r: Request) => new URL(r.url()).pathname + new URL(r.url()).search;
 type Reply = { status?: number; body?: unknown };
 type Handler = (r: Request) => Reply | Promise<Reply>;
 export class GardenFixture {
-  public manifest: Manifest = structuredClone(manifests.populated) as Manifest;
+  public manifest = structuredClone(defaultManifest);
   public mode: Mode = "open";
   public owners = false;
   public followedLink = "";

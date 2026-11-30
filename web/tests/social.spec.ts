@@ -4,9 +4,9 @@ import { WORLD_MODE_HEADER } from "../../src/world/http";
 
 const target = "/v1/gardens/" + away.gardenId;
 const publicGarden = {
-  gardenId: away.gardenId, creatures: [{ seed: away.seed, mood: "resting", name:"sprout" }]
+  gardenId: away.gardenId, creatures: [{ seed: away.seed, mood: "resting", name:"sprout", stage: null }]
 };
-const inventory={retrying:false,connected:true,publicGarden:false,settingsUrl:"https://github.com/settings/installations/17",inventory:[{seed:home.seed,state:"public"}]};
+const inventory={retrying:false,connected:true,publicGarden:false,settingsUrl:"https://github.com/settings/installations/17",inventory:[{seed:home.seed,state:"public",stage:null,unseenStage:null}]};
 
 test("world-browser-egress · anonymous navigation, motion, return, withdrawal and empty meadow", async ({ page, world }) => {
   await page.clock.install();
@@ -52,8 +52,8 @@ test("world-browser-egress · anonymous navigation, motion, return, withdrawal a
 
 test("creature cards explain active mood and leave unknown mood alone", async ({ page, world }) => {
   world.on("GET " + target, { body: { ...publicGarden, creatures: [
-    { seed: away.seed, mood: "unknown", name: "sprout" },
-    { seed: home.seed, mood: "active", name: "fern" },
+    { seed: away.seed, mood: "unknown", name: "sprout", stage: null },
+    { seed: home.seed, mood: "active", name: "fern", stage: null },
   ] } });
   await page.goto("/g/" + away.gardenId);
   const stage = page.locator(".habitat-stage");
@@ -276,7 +276,7 @@ test("world-mode-banners · closed owner can cancel or confirm withdrawal and si
 test("owner sees a partial import retry, a waiting creature and an account refusal",async({page,world})=>{
   world.owners=true;
   world.on("GET /v1/me",{body:{...inventory,mode:"open",gardenId:home.gardenId,retrying:true,
-    inventory:[{seed:home.seed,state:"waiting"},{seed:away.seed,state:"hidden"}]}});
+    inventory:[{seed:home.seed,state:"waiting",stage:null,unseenStage:null},{seed:away.seed,state:"hidden",stage:null,unseenStage:null}]}});
   world.on("GET /v1/me/inbox",{body:{items:[],nextBefore:null}});
   await page.goto("/owner?account=mismatch");
   await expect(page.getByText("Choose your personal GitHub account to connect your repositories.")).toBeVisible();
@@ -288,7 +288,7 @@ test("owner sees a partial import retry, a waiting creature and an account refus
 
 test("mode change during unhide removes the unavailable action",async({page,world})=>{
   world.owners=true;
-  world.on("GET /v1/me",()=>({body:{...inventory,gardenId:home.gardenId,mode:world.mode,inventory:[{seed:home.seed,state:"hidden"}]}}));
+  world.on("GET /v1/me",()=>({body:{...inventory,gardenId:home.gardenId,mode:world.mode,inventory:[{seed:home.seed,state:"hidden",stage:null,unseenStage:null}]}}));
   world.on("GET /v1/me/inbox",{body:{items:[],nextBefore:null}});
   world.on("PUT /v1/me/creatures/"+home.seed,()=>{
     world.mode="read_only";
@@ -313,7 +313,7 @@ test("owner summary counts public creatures up to the 50-slot cap",async({page,w
     [50,1,"50 creatures are in your public garden."],
   ] as const) {
     world.on("GET /v1/me",{body:{...inventory,gardenId:home.gardenId,mode:"open",inventory:Array.from({length:count+waiting},(_,i)=>({
-      seed:(i+1).toString(16).padStart(64,"0"),state:i<count?"public":"waiting"
+      seed:(i+1).toString(16).padStart(64,"0"),state:i<count?"public":"waiting",stage:null,unseenStage:null
     }))}});
     await page.goto("/owner");
     await expect(page.getByText(message,{exact:true})).toBeVisible();
@@ -331,7 +331,7 @@ test("owner selects a waiting creature by keyboard, reviews it, and changes visi
   let state = "waiting";
   world.on("GET /v1/me", () => ({ body: {
     ...inventory, gardenId: home.gardenId, mode: world.mode,
-    inventory: [{ seed: home.seed, state }],
+    inventory: [{ seed: home.seed, state, stage: null, unseenStage: null }],
   } }));
   world.on("GET /v1/me/inbox", { body: { items: [], nextBefore: null } });
   world.on("PUT /v1/me/creatures/" + home.seed, request => {
