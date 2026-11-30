@@ -95,7 +95,14 @@
       "publicGarden": true,
       "retrying": false,
       "settingsUrl": "https://github.com/settings/installations/1",
-      "inventory": []
+      "inventory": [
+        {
+          "seed": "0000000000000000000000000000000000000000000000000000000000000001",
+          "state": "public",
+          "stage": 3,
+          "unseenStage": 3
+        }
+      ]
     },
     "auth": "O",
     "specificFailures": [
@@ -171,6 +178,27 @@
     }
   },
   {
+    "route": "POST /v1/me/creatures/:s/acknowledge-stage",
+    "method": "POST",
+    "path": "/v1/me/creatures/0000000000000000000000000000000000000000000000000000000000000001/acknowledge-stage",
+    "status": 200,
+    "auth": "O",
+    "specificFailures": [
+      400,
+      401,
+      403
+    ],
+    "responseHeaders": {
+      "World-Mode": "open"
+    },
+    "request": {
+      "stage": 3
+    },
+    "response": {
+      "acknowledged": true
+    }
+  },
+  {
     "route": "DELETE /v1/me/garden",
     "method": "DELETE",
     "path": "/v1/me/garden",
@@ -195,12 +223,14 @@
         {
           "seed": "0000000000000000000000000000000000000000000000000000000000000001",
           "mood": "unknown",
-          "name": null
+          "name": null,
+          "stage": null
         },
         {
           "seed": "0000000000000000000000000000000000000000000000000000000000000002",
           "mood": "active",
-          "name": "sprout"
+          "name": "sprout",
+          "stage": 2
         }
       ]
     },

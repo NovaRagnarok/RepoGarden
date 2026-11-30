@@ -90,11 +90,28 @@ test("HTTP route, manifest, wave and common error fixtures", () => {
 test("public garden contract accepts 50 creatures and rejects 51", () => {
   const gardenId = "1".padStart(32, "0");
   const creatures = Array.from({ length: 51 }, (_, i) => ({
-    seed: i.toString(16).padStart(64, "0"), mood: "unknown", name: null
+    seed: i.toString(16).padStart(64, "0"), mood: "unknown", name: null, stage: null
   }));
   const check = routes["GET /v1/gardens/:G"].response;
   assert.ok(check({ gardenId, creatures: creatures.slice(0, 50) }));
   assert.ok(!check({ gardenId, creatures }));
+});
+test("staged responses expose only the stage and an owner-only unseen stage", () => {
+  const garden = wire.find(({ route }) => route === "GET /v1/gardens/:G")!.response!;
+  const me = wire.find(({ route }) => route === "GET /v1/me")!.response!;
+  assert.ok(routes["GET /v1/gardens/:G"].response(garden));
+  assert.ok(routes["GET /v1/me"].response(me));
+  const resident = manifest.populated.residents[0];
+  for (const stage of [null, 1, 2, 3, 4, 0, 5, "1", undefined]) {
+    assert.equal(routes["GET /v1/meadow"].response({
+      ...manifest.populated, residents: [{ ...resident, stage }],
+    }), [null, 1, 2, 3, 4].includes(stage as number | null));
+  }
+  for (const field of ["unseenStage", "score", "highestStage", "stageReachedAt"])
+    assert.ok(!routes["GET /v1/meadow"].response({
+      ...manifest.populated, residents: [{ ...resident, [field]: 3 }],
+    }));
+  assert.ok(!routes["POST /v1/me/creatures/:s/acknowledge-stage"].request({ stage: null }));
 });
 test("world-encounter-goldens freeze membership across permutations and UTC rollover", async () => {
   assert.equal(utcDay(new Date("2026-11-29T20:00:00-04:00")), "2026-11-30");

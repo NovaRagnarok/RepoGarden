@@ -1,5 +1,5 @@
 import { githubSeed } from "../src/world/seed";
-import { PUBLIC_GARDEN_CAP } from "../src/world/http";
+import { PUBLIC_GARDEN_CAP, type Stage } from "../src/world/http";
 import { isRepoId } from "../src/world/snapshot";
 import { accountEligible, collision, Context, fail, guard, now, token } from "./context";
 import {
@@ -7,7 +7,16 @@ import {
   pages,
   UpstreamError,
   InactiveInstallation,
+  contributorStats,
+  github,
+  isCount,
+  tagCount,
 } from "./github";
+import { maturityScore, stageForScore } from "./maturity";
+
+// Public reads already apply their own visibility rules to the creature seed.
+export const joinCreatureStage = (seed: string) =>
+  `LEFT JOIN tracked_repos maturity ON maturity.seed=${seed}`;
 
 export function projection(c: Context, garden: string) {
   const eligible =
@@ -36,7 +45,19 @@ interface Row {
   pushed: number;
   public: boolean;
   name: string | null;
+  slug: string | null;
+  createdAt: number;
+  starsAndForks: number | null;
 }
+
+function createdAt(value: unknown) {
+  if (typeof value !== "string" ||
+      !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(value)) return NaN;
+  const time = Date.parse(value);
+  const canonical = new Date(time).toJSON();
+  return canonical === value || canonical?.replace(".000Z", "Z") === value ? time : NaN;
+}
+
 export async function installationRepositories(c: Context, id: number, owner: number) {
   const bearer = await installationToken(c.env, id, owner);
   const repos = new Map<number, Row>();
@@ -62,11 +83,115 @@ export async function installationRepositories(c: Context, id: number, owner: nu
         public: !r.private,
         pushed: Date.parse(r.pushed_at) || 0,
         name: typeof r.name === "string" && r.name ? r.name : null,
+        slug: typeof r.full_name === "string" &&
+          /^[a-z0-9-]+\/[a-z0-9_.-]+$/i.test(r.full_name) &&
+          !r.full_name.endsWith("/.") && !r.full_name.endsWith("/..")
+          ? r.full_name : null,
+        createdAt: createdAt(r.created_at),
+        starsAndForks: isCount(r.stargazers_count) && isCount(r.forks_count)
+          ? r.stargazers_count + r.forks_count : null,
       });
     }
   }
   if (count !== repos.size) fail("upstream_unavailable");
-  return repos;
+  return { repos, bearer };
+}
+
+type Binding = { garden_id: string; installation_id: number; generation: number };
+const daySeconds = 86400;
+const batchSize = 4;
+
+async function enrich(
+  c: Context,
+  binding: Binding,
+  inventory: string,
+  bearer: string,
+  repos: Map<number, Row>,
+  observedAt: number,
+) {
+  const passDeadline = now() + 15;
+  const eligible = [...repos.values()].filter(
+    (r) => r.slug && r.createdAt <= observedAt && r.starsAndForks !== null,
+  );
+  if (!eligible.length) return;
+  const { garden_id: garden, installation_id: installation, generation } = binding;
+  const current = `EXISTS(SELECT 1 FROM installations i
+    WHERE i.garden_id=tracked_repos.garden_id AND i.installation_id=? AND i.generation=?
+      AND i.enrichment_inventory=? AND i.suspended=0 AND i.enrichment_due_at<=?)`;
+  const values = () => [installation, generation, inventory, now()];
+  const { results } = await c.sql(
+    `SELECT repo_id FROM tracked_repos WHERE garden_id=? AND selected
+      AND enrichment_due_at<=? AND ${current}
+      AND repo_id IN (SELECT value FROM json_each(?))
+      ORDER BY enrichment_due_at,repo_id LIMIT ?`,
+    garden, now(), ...values(), JSON.stringify(eligible.map((r) => r.id)), batchSize,
+  ).all<{ repo_id: number }>();
+
+  for (const { repo_id: id } of results) {
+    const row = repos.get(id)!;
+    const attempt = token();
+    const claimedAt = now();
+    if (claimedAt >= passDeadline) return;
+    // A fixed reservation length keeps due time in attempt order even
+    // when the pass ends before this claim's dispatch window does.
+    const claimDeadline = claimedAt + 12;
+    const deadline = Math.min(passDeadline, claimDeadline);
+    const claimed = await c.sql(
+      `UPDATE tracked_repos SET enrichment_attempt=?,enrichment_due_at=?
+        WHERE garden_id=? AND repo_id=? AND selected AND enrichment_due_at<=?
+          AND ${current} RETURNING repo_id`,
+      attempt, claimDeadline + daySeconds, garden, id, claimedAt, ...values(),
+    ).first();
+    if (!claimed || now() >= deadline) continue;
+
+    const ownsAttempt = "garden_id=? AND repo_id=? AND enrichment_attempt=?";
+    const key = [garden, id, attempt];
+    const dispatch = (endpoint: string) => github(
+      `https://api.github.com/repos/${row.slug}/${endpoint}`,
+      {
+        headers: { Authorization: "Bearer " + bearer },
+        signal: AbortSignal.timeout(Math.min(10000, (deadline - now()) * 1000)),
+      },
+    );
+    let stage: Stage;
+    try {
+      const stats = await contributorStats(await dispatch("stats/contributors"));
+      if (!stats || now() >= deadline) continue;
+      const canDispatchTags = await c.sql(
+        `SELECT 1 FROM tracked_repos WHERE ${ownsAttempt} AND selected AND ${current}`,
+        ...key, ...values(),
+      ).first();
+      if (!canDispatchTags || now() >= deadline) continue;
+      const tags = await tagCount(await dispatch("tags?per_page=10"));
+      if (tags === null) continue;
+      stage = stageForScore(maturityScore({
+        ...stats,
+        tags,
+        ageDays: Math.floor((observedAt - row.createdAt) / (daySeconds * 1000)),
+        starsAndForks: row.starsAndForks!,
+      }));
+    } catch (error) {
+      if (error instanceof UpstreamError && [403, 429].includes(error.status)) {
+        // A newer inventory can invalidate the reading while the request is in
+        // flight. Keep the limit for this installation if the attempt survived.
+        await c.sql(
+          `UPDATE installations SET enrichment_due_at=max(enrichment_due_at,?)
+            WHERE garden_id=? AND installation_id=?
+              AND EXISTS(SELECT 1 FROM tracked_repos WHERE ${ownsAttempt})`,
+          error.retryAt || now() + 300, garden, installation, ...key,
+        ).run();
+        return;
+      }
+      continue;
+    }
+    await c.sql(
+      `UPDATE tracked_repos SET stage=?,highest_stage=?,stage_reached_at=?,
+         seen_stage=CASE WHEN highest_stage IS NULL THEN ? ELSE seen_stage END
+       WHERE ${ownsAttempt} AND selected
+         AND (highest_stage IS NULL OR highest_stage<?) AND ${current}`,
+      stage, stage, now(), stage, ...key, stage, ...values(),
+    ).run();
+  }
 }
 
 export async function sync(
@@ -90,12 +215,7 @@ export async function sync(
       now(),
       now(),
     )
-    .first<{
-      garden_id: string;
-      installation_id: number;
-      generation: number;
-      failures: number;
-    }>();
+    .first<Binding & { failures: number }>();
   if (!binding) return false;
   const garden = binding.garden_id;
   const current = guard(
@@ -106,13 +226,16 @@ export async function sync(
     lease,
     binding.generation,
   );
+  let source: Awaited<ReturnType<typeof installationRepositories>>;
+  let observedAt: number;
   try {
     const owner = await c
       .sql("SELECT github_id FROM gardens WHERE id=?", garden)
       .first<number>("github_id");
     if (!owner) fail("forbidden");
-    const repos = await installationRepositories(c, binding.installation_id, owner);
-    const rows = [...repos.values()].sort((a, b) => b.pushed - a.pushed || a.id - b.id);
+    source = await installationRepositories(c, binding.installation_id, owner);
+    observedAt = Date.now();
+    const rows = [...source.repos.values()].sort((a, b) => b.pushed - a.pushed || a.id - b.id);
     const records = await Promise.all(
       rows.map(async (r) => ({
         id: r.id,
@@ -120,7 +243,7 @@ export async function sync(
         pub: Number(r.public),
         mood: !r.pushed
           ? "unknown"
-          : Date.now() - r.pushed <= 7 * 86400000
+          : observedAt - r.pushed <= 7 * 86400000
             ? "active"
             : "resting",
       })),
@@ -149,12 +272,12 @@ export async function sync(
       c.sql("UPDATE installations SET suspended=0 WHERE garden_id=?", garden),
       ...projection(c, garden),
       c.sql(
-        "UPDATE installations SET failures=0,lease=NULL,lease_until=0,due_at=? WHERE garden_id=?",
+        "UPDATE installations SET failures=0,lease=NULL,lease_until=0,due_at=?,enrichment_inventory=? WHERE garden_id=?",
         now() + 14400 + Math.floor(Math.random() * 600),
+        lease,
         garden,
       ),
     ]);
-    return true;
   } catch (error) {
     let retryAt = 0;
     if (error instanceof InactiveInstallation) {
@@ -206,4 +329,6 @@ export async function sync(
       .run();
     return released.meta.changes ? sync(c, binding.installation_id) : false;
   }
+  await enrich(c, binding, lease, source.bearer, source.repos, observedAt).catch(() => {});
+  return true;
 }

@@ -376,3 +376,57 @@ test("open admission migration preserves populated state and previous-release qu
   for (const value of [0, -1, 1.5, "invalid"])
     await assert.rejects(f.db.prepare("UPDATE settings SET garden_cap=?").bind(value).run(), /CHECK constraint failed/);
 });
+
+test("stage migration preserves public, hidden, waiting and deselected rows and previous-release SQL", async (t) => {
+  const [publicSeed, hiddenSeed, waitingSeed, deselectedSeed] = [1, 2, 3, 4]
+    .map((id) => id.toString().repeat(64));
+  const day = "2026-11-29";
+  const before = [];
+  type DB = Awaited<ReturnType<typeof fixture>>["db"];
+  const previousReads = async (db: DB) => (await db.batch([
+    db.prepare(`SELECT r.seed,CASE WHEN r.hidden THEN 'hidden' WHEN c.seed IS NULL THEN 'waiting' ELSE 'public' END state
+      FROM tracked_repos r LEFT JOIN creatures c ON c.seed=r.seed WHERE r.garden_id=? AND selected ORDER BY ordinal,repo_id`).bind(first),
+    db.prepare(`SELECT g.github_id,c.seed,c.mood,c.public_repo_id FROM gardens g LEFT JOIN creatures c ON c.garden_id=g.id
+      WHERE g.id=? AND hidden=0 ORDER BY seed`).bind(first),
+    db.prepare("SELECT garden_id gardenId,seed,mood FROM manifest_members WHERE day=? AND bucket=? ORDER BY slot").bind(day, 0),
+    db.prepare("SELECT installation_id FROM installations WHERE lease_until<=? AND due_at<=? ORDER BY due_at LIMIT 20").bind(0, 0),
+  ])).map((r) => r.results);
+  const f = await fixture(t, async (db) => {
+    await db.batch([
+      db.prepare("UPDATE settings SET mode='open',manifest_day=?,manifest_bucket_count=1").bind(day),
+      db.prepare("INSERT INTO gardens(id,github_id) VALUES(?,17)").bind(first),
+      db.prepare("INSERT INTO installations(garden_id,installation_id) VALUES(?,117)").bind(first),
+      ...[publicSeed, hiddenSeed, waitingSeed, deselectedSeed].map((seed, i) =>
+        db.prepare("INSERT INTO tracked_repos VALUES(?,?,?,0,?,?,?,'active')")
+          .bind(first, i + 1, seed, Number(i !== 3), Number(i === 1), i + 1)),
+      db.prepare("INSERT INTO creatures(seed,garden_id,mood) VALUES(?,?,'active')").bind(publicSeed, first),
+    ]);
+    before.push(...await previousReads(db));
+  }, "0006");
+  assert.deepEqual(await previousReads(f.db), before);
+  assert.deepEqual((await (await f.request("/v1/gardens/" + first)).json()).creatures,
+    [{ seed: publicSeed, mood: "active", name: null, stage: null }]);
+  assert.deepEqual((await (await f.request("/v1/meadow")).json()).residents,
+    [{ seed: publicSeed, gardenId: first, mood: "active", stage: null }]);
+  const stageState = () => f.db.prepare(
+    "SELECT stage,highest_stage,stage_reached_at,seen_stage,enrichment_attempt,enrichment_due_at FROM tracked_repos ORDER BY repo_id",
+  ).all();
+  assert.deepEqual((await stageState()).results, Array.from({ length: 4 }, () => ({
+    stage: null, highest_stage: null, stage_reached_at: null, seen_stage: null,
+    enrichment_attempt: null, enrichment_due_at: 0,
+  })));
+  for (const column of ["stage", "highest_stage", "seen_stage"])
+    for (const stage of [0, 5, 1.5])
+      await assert.rejects(f.db.prepare(`UPDATE tracked_repos SET ${column}=?`).bind(stage).run(), /CHECK constraint failed/);
+
+  await f.db.prepare("UPDATE tracked_repos SET stage=2,highest_stage=2,seen_stage=2,stage_reached_at=10 WHERE repo_id=1").run();
+  // The previous release's named-column inventory UPSERT preserves stage state.
+  await f.db.prepare(`INSERT INTO tracked_repos(garden_id,repo_id,seed,public,selected,ordinal,mood)
+    VALUES(?,1,?,0,1,1,'resting') ON CONFLICT(garden_id,repo_id) DO UPDATE SET selected=1,
+    public=CASE WHEN (SELECT mode FROM settings)='open' THEN excluded.public ELSE min(public,excluded.public) END,
+    mood=excluded.mood,ordinal=CASE WHEN selected THEN ordinal ELSE excluded.ordinal END`).bind(first, publicSeed).run();
+  assert.deepEqual((await stageState()).results[0], {
+    stage: 2, highest_stage: 2, stage_reached_at: 10, seen_stage: 2,
+    enrichment_attempt: null, enrichment_due_at: 0,
+  });
+});

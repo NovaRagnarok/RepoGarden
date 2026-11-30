@@ -39,6 +39,8 @@ export function fakeGitHub() {
     pageSize: 100,
     failPage: 0,
     beforePage: async () => {},
+    enrichment: async (_id: number, _kind: "stats" | "tags") =>
+      new Response(null, { status: 202 }),
   };
   async function api(req: Request) {
     const url = new URL(req.url);
@@ -60,6 +62,7 @@ export function fakeGitHub() {
           });
     const mint = path.match(/^\/app\/installations\/(\d+)\/access_tokens$/);
     if (mint) {
+      assert.deepEqual(await req.json(), { permissions: { metadata: "read" } });
       const [head, body, sig] = bearer!.split(".");
       assert.ok(
         verify(
@@ -106,6 +109,16 @@ export function fakeGitHub() {
               : {},
         },
       );
+    }
+    const enrichment = path.match(/^\/repos\/([^/]+\/[^/]+)\/(stats\/contributors|tags)$/);
+    if (enrichment) {
+      assert.match(bearer!, /^installation-\d+$/);
+      const selected = stub.repositories(Number(bearer!.slice(13)))
+        .find((r) => r.full_name === enrichment[1]);
+      assert.ok(selected);
+      const kind = enrichment[2] === "tags" ? "tags" : "stats";
+      assert.equal(url.search, kind === "tags" ? "?per_page=10" : "");
+      return stub.enrichment(selected.id, kind);
     }
     if (path.startsWith("/repositories/")) {
       assert.equal(bearer, undefined);

@@ -15,8 +15,8 @@ Migration 0004 fills available meadow slots as creatures enter the public projec
 | `oauth_states` | `state_digest PK`, `browser_digest`, `pkce_verifier`, `pair_id?`, `expires_at` | Retired OAuth flow. |
 | `pairings` | `id PK`, `challenge`, `approved_garden_id? FK`, `expires_at` | Retired. |
 | `install_intents` | state and browser digests, optional garden/session, verifier, expiry and generation | Single-use login or install return |
-| `installations` | garden PK, installation ID UNIQUE, generation, suspension state, lease, due time and failures | Per-owner synchronization |
-| `tracked_repos` | garden and repository IDs, seed, ordinal, visibility, selection, hide state and mood | Durable slot order and preferences |
+| `installations` | garden PK, installation ID UNIQUE, generation, suspension state, lease, due time, failures, enrichment due time and inventory marker | Per-owner synchronization |
+| `tracked_repos` | garden and repository IDs, seed, ordinal, visibility, selection, hide state, mood, current/highest/seen stages, stage reached time, enrichment attempt and due time | Durable slot order, preferences and stages |
 | `authorization_changes` | generation, GitHub user ID, expiry | Reject older intents for the affected owner |
 | `deliveries` | delivery ID PK | Deduplicate events in the same transaction as their effects |
 | `limits` | `subject_digest`, `action`, `window_start`, `count`, composite PK on first three | Expire old windows. Use owner keys for authenticated quotas so renewing credentials cannot reset them. |
