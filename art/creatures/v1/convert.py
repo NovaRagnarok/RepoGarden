@@ -144,14 +144,15 @@ def source_eyes(rgb, mask):
     return [[f[0], f[1], f[2], f[3]] for f in (l, r)]
 
 
-def sample_cells(rgb, mask, size, pitch):
+def sample_cells(rgb, mask, size, pitch, *, step=None):
     """Use majority coverage and a real source color per target cell.
 
     Grid-aware taps snap toward each detected source cell center. Blend that
     correction toward zero when it would otherwise cross a local uneven edge.
     """
     h, w = mask.shape
-    step = max(h - 8, w - 8) / (size - 2)
+    if step is None:
+        step = max(h - 8, w - 8) / (size - 2)
     phase_x, phase_y = pitch
     x0 = w/2 - size*step/2
     y0 = h - 4 - (size - 1)*step
@@ -179,7 +180,7 @@ def sample_cells(rgb, mask, size, pitch):
     return native, silhouette, (x0, y0, step)
 
 
-def draw_eyes(index, core, palette, detected, projection):
+def draw_eyes(index, core, palette, detected, projection, *, minimum=(3, 4)):
     """Restore matching eyes with an inner specular pixel and store blink paints."""
     if detected is None:
         return []
@@ -187,8 +188,8 @@ def draw_eyes(index, core, palette, detected, projection):
     a, b = detected
     # One eye raster is shared by both sockets. Preserve source spacing and
     # allow a one-row slope when the source turns its face slightly.
-    width = int(np.clip(round(min(a[2], b[2]) / step + 0.25), 3, 4))
-    height = int(np.clip(round(min(a[3], b[3]) / step + 0.25), 4, 5))
+    width = int(np.clip(round(min(a[2], b[2]) / step + 0.25), minimum[0], 4))
+    height = int(np.clip(round(min(a[3], b[3]) / step + 0.25), minimum[1], 5))
     if (b[0] - a[0]) / step < width + 1:
         width = 2
     slope = int(np.clip(round((b[1]-a[1]) / step), -1, 1))
@@ -333,6 +334,9 @@ def contact_sheet(entries, output):
 
 def export(output, review):
     patches = json.loads((SRC / "patches.json").read_text())
+    stage_patches = patches.pop("lineages", {})
+    if not isinstance(stage_patches, dict):
+        raise ValueError("Expected a lineage patch map")
     files = sorted((SRC / "source").glob("*.png"), key=lambda path: (
         int(path.stem.split("-")[1]), FAMILIES.index(path.stem.split("-")[0])))
     ids = {path.stem for path in files}

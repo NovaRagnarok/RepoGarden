@@ -880,5 +880,101 @@
       },
       "total_tokens": 3782
     }
+  },
+  {
+    "id": "lineage-sprout-74",
+    "lineage": "sprout-74",
+    "prompt": "prompts/lineage-sprout-74.txt",
+    "reference": "sprout-74@3",
+    "candidates": [
+      "sprout-74-1.png",
+      "sprout-74-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1736,
+      "input_tokens_details": {
+        "image_tokens": 512,
+        "text_tokens": 1224
+      },
+      "output_tokens": 1070,
+      "output_tokens_details": {
+        "image_tokens": 1070,
+        "text_tokens": 0
+      },
+      "total_tokens": 2806
+    },
+    "selected": "sprout-74-1.png"
+  },
+  {
+    "id": "lineage-mochi-49",
+    "lineage": "mochi-49",
+    "prompt": "prompts/lineage-mochi-49.txt",
+    "reference": "mochi-49@3",
+    "candidates": [
+      "mochi-49-1.png",
+      "mochi-49-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1726,
+      "input_tokens_details": {
+        "image_tokens": 512,
+        "text_tokens": 1214
+      },
+      "output_tokens": 1070,
+      "output_tokens_details": {
+        "image_tokens": 1070,
+        "text_tokens": 0
+      },
+      "total_tokens": 2796
+    },
+    "selected": "mochi-49-1.png"
+  },
+  {
+    "id": "lineage-dewdrop-27",
+    "lineage": "dewdrop-27",
+    "prompt": "prompts/lineage-dewdrop-27.txt",
+    "reference": "dewdrop-27@3",
+    "candidates": [
+      "dewdrop-27-1.png",
+      "dewdrop-27-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1742,
+      "input_tokens_details": {
+        "image_tokens": 512,
+        "text_tokens": 1230
+      },
+      "output_tokens": 1070,
+      "output_tokens_details": {
+        "image_tokens": 1070,
+        "text_tokens": 0
+      },
+      "total_tokens": 2812
+    },
+    "selected": "dewdrop-27-2.png"
+  },
+  {
+    "id": "lineage-bloom-47",
+    "lineage": "bloom-47",
+    "prompt": "prompts/lineage-bloom-47.txt",
+    "reference": "bloom-47@3",
+    "candidates": [
+      "bloom-47-1.png",
+      "bloom-47-2.png"
+    ],
+    "usage": {
+      "input_tokens": 1722,
+      "input_tokens_details": {
+        "image_tokens": 512,
+        "text_tokens": 1210
+      },
+      "output_tokens": 1070,
+      "output_tokens_details": {
+        "image_tokens": 1070,
+        "text_tokens": 0
+      },
+      "total_tokens": 2792
+    },
+    "selected": "bloom-47-1.png"
   }
 ]

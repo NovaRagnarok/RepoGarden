@@ -34,19 +34,41 @@ def encode(pixels):
     return base64.b64encode(data).decode("ascii")
 
 
-def generate():
-    manifest = json.loads((ASSETS / "manifest.json").read_text())
-    with Image.open(ASSETS / "atlas.png") as atlas:
+def read_tiles(assets, size):
+    manifest = json.loads((assets / "manifest.json").read_text())
+    with Image.open(assets / "atlas.png") as atlas:
         rgba = atlas.convert("RGBA")
-        tiles = {}
         for sprite in sorted(manifest["sprites"], key=lambda sprite: sprite["id"]):
             x, y = sprite["atlas"]
-            tile = rgba.crop((x, y, x + SIZE, y + SIZE))
-            tiles[sprite["id"]] = encode(list(tile.getdata()))
-    entries = ",\n".join(f"    {json.dumps(key)}: {json.dumps(value)}"
-                          for key, value in tiles.items())
-    version = hashlib.sha256(entries.encode()).hexdigest()[:16]
-    return f'{{\n  "version": "v1-{version}",\n  "tiles": {{\n{entries}\n  }}\n}}\n'.encode()
+            yield sprite["id"], list(rgba.crop((x, y, x + size, y + size)).getdata())
+
+
+def decode(encoded):
+    data = base64.b64decode(encoded, validate=True)
+    offset = 1 + data[0] * 3
+    colors = [(0, 0, 0, 0)] + [(*data[i:i+3], 255) for i in range(1, offset, 3)]
+    return [colors[run & 15] for run in data[offset:] for _ in range((run >> 4) + 1)]
+
+
+def entries(tiles):
+    return ",\n".join(f"    {json.dumps(key)}: {json.dumps(value)}" for key, value in tiles.items())
+
+
+def generate():
+    original = entries({key: encode(pixels) for key, pixels in read_tiles(ASSETS, SIZE)})
+    version = hashlib.sha256(original.encode()).hexdigest()[:16]
+    stages = {}
+    for stage, size in ((1, SIZE), (2, SIZE), (4, 40)):
+        for key, pixels in read_tiles(ASSETS.parent / f"stage-{stage}", size):
+            name = f"{key}@{stage}"
+            encoded = encode(pixels)
+            if decode(encoded) != pixels:
+                raise ValueError(f"{name} does not decode to the atlas pixels")
+            stages[name] = encoded
+    staged = entries(stages)
+    stage_version = hashlib.sha256(staged.encode()).hexdigest()[:16]
+    return (f'{{\n  "version": "v1-{version}",\n  "tiles": {{\n{original},\n{staged}\n  }},\n'
+            f'  "stageVersion": "{stage_version}"\n}}\n').encode()
 
 
 def main():
