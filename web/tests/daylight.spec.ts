@@ -14,11 +14,12 @@ const names = [
 ];
 const inventory: ResponseBody<"GET /v1/me">["inventory"] = names.map((_, i) => ({
   seed: seed(i + 200), state: i < 9 ? "public" : i < 11 ? "waiting" : "hidden",
+  stage: null, unseenStage: null,
 }));
 const residents: ResponseBody<"GET /v1/meadow">["residents"] = [
   12, 21, 32, 42, 53, 202, 75, 86, 97, 108, 119,
 ].map((id, i) => ({
-  seed: seed(id), gardenId: gardens[i % gardens.length],
+  seed: seed(id), gardenId: gardens[i % gardens.length], stage: null,
   mood: (["active", "resting", "active", "resting", "resting", "active", "unknown", "active", "resting", "unknown", "active"] as const)[i],
 }));
 
