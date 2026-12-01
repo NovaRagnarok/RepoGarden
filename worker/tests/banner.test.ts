@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { createHash, createHmac } from "node:crypto";
+import { writeFile } from "node:fs/promises";
 import test from "node:test";
 import { gardenName } from "../../src/world/identity";
 import { bannerSeeds, extraSeeds } from "../../tests/world/fixtures/banner";
 import { decodePng } from "../../tests/world/fixtures/png.mjs";
-import catalog from "../../web/assets/creatures/v1/manifest.json" with { type: "json" };
-import { creatureFor } from "../../web/creature-identity";
+import { creatureSprite, CREATURE_SPRITE_SIZE } from "../../src/world/creature-sprite";
+import type { Stage } from "../../src/world/http";
+import { presentationGoldens } from "../../tests/world/fixtures/creature-presentation";
 import { encodeBanner, gardenBanner } from "../banner";
 import glyphs from "../banner-glyphs.json" with { type: "json" };
 import type { Context } from "../context";
@@ -14,38 +15,82 @@ import { first, fixture, second } from "./harness";
 
 const path = (id = first) => "/g/" + id + "/banner.png";
 const residents = bannerSeeds.slice(0, 6);
-const publicBanner = (seeds: readonly string[], gardenId = first) => encodeBanner({ gardenId, seeds });
+const publicBanner = (seeds: readonly string[], gardenId = first, stage: Stage = 3) =>
+  encodeBanner({ gardenId, residents: seeds.map(seed => ({ seed, stage })) });
 
-test("banner pixels match the website resting atlas across all four families", async () => {
-  const atlas = decodePng(await readFile("web/assets/creatures/v1/atlas.png"));
-  const field = decodePng(await publicBanner([]));
-  const banner = decodePng(await publicBanner(residents));
-  const ids = residents.map(seed => creatureFor(seed).id);
-  assert.deepEqual([...new Set(ids.map(id => id.split("-")[0]))].sort(), [
-    "bloom", "dewdrop", "mochi", "sprout",
+async function seedBanner(f: Awaited<ReturnType<typeof fixture>>, id: string, seeds: readonly string[], stage: Stage | null) {
+  await f.seedOwner(id, 17);
+  await f.mode("open");
+  await f.db.batch([
+    f.db.prepare("INSERT INTO installations(garden_id,installation_id) VALUES(?,117)").bind(id),
+    ...seeds.flatMap((seed, i) => [
+      f.db.prepare("INSERT INTO creatures(seed,garden_id,mood) VALUES(?,?,'resting')").bind(seed, id),
+      f.db.prepare(`INSERT INTO tracked_repos(garden_id,repo_id,seed,public,selected,hidden,ordinal,mood,stage)
+        VALUES(?,?,?,0,1,0,?,'resting',?)`).bind(id, i + 1, seed, i, stage),
+    ]),
   ]);
+}
+
+function assertField(
+  banner: ReturnType<typeof decodePng>, field: ReturnType<typeof decodePng>,
+  sprites: readonly ReturnType<typeof creatureSprite>[], hashes?: readonly string[],
+) {
   assert.deepEqual([banner.width, banner.height], [640, 96]);
-  for (const [slot, id] of ids.entries()) {
-    const [sx, sy] = catalog.sprites.find(sprite => sprite.id === id)!.atlas;
-    for (let y = 0; y < 32; y++) {
-      for (let x = 0; x < 32; x++) {
-        const bx = 248 + slot * 62 + x * 2, by = 30 + y * 2;
-        const pixel = atlas.at(sx + x, sy + y);
-        const expected = pixel[3] === 0 ? field.at(bx, by) : pixel.slice(0, 3);
-        for (const dy of [0, 1]) for (const dx of [0, 1])
-          assert.deepEqual(banner.at(bx + dx, by + dy), expected, `${id} at ${x},${y}`);
-      }
+  const widths = sprites.map(({ bounds: [b] }) => b.right - b.left + 1);
+  const free = 188 - widths.reduce((sum, width) => sum + width, 0) - 2 * (widths.length - 1);
+  let left = 124 + Math.floor(free / 2);
+  const expected = new Map<number, number[]>();
+  for (const [i, sprite] of sprites.entries()) {
+    const n = CREATURE_SPRITE_SIZE;
+    const restored = new Uint8Array(n * n * 4);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const pixel = (y * n + x) * 4;
+      if (!sprite.frames[0][pixel + 3]) continue;
+      const bx = (left + x - sprite.bounds[0].left) * 2;
+      const by = (44 - sprite.foot.y + y) * 2;
+      const rgb = [...sprite.frames[0].subarray(pixel, pixel + 3)];
+      for (const dy of [0, 1]) for (const dx of [0, 1])
+        expected.set((by + dy) * banner.width + bx + dx, rgb);
+      restored.set([...banner.at(bx, by), 255], pixel);
     }
+    if (hashes) assert.equal(createHash("sha256").update(restored).digest("hex"), hashes[i]);
+    left += widths[i] + 2;
   }
-  for (let y = 30; y < banner.height; y++)
-    for (let x = banner.width - 16; x < banner.width; x++)
-      assert.deepEqual(banner.at(x, y), field.at(x, y), `right margin at ${x},${y}`);
+  for (let y = 0; y < banner.height; y++) for (let x = 244; x < banner.width; x++)
+    assert.deepEqual(banner.at(x, y), expected.get(y * banner.width + x) ?? field.at(x, y), `field pixel ${x},${y}`);
+}
+
+test("Worker PNG matches the canonical rest RGBA for all four families and stages", async t => {
+  const f = await fixture(t);
+  const order = (a: { seed: string }, b: { seed: string }) => a.seed.localeCompare(b.seed);
+  const seeds = presentationGoldens.filter(row => row.stage === 1).sort(order).map(row => row.seed);
+  await seedBanner(f, first, seeds, 1);
+  const field = decodePng(await publicBanner([]));
+  for (const stage of [1, 2, 3, 4] as const) {
+    await f.db.prepare("UPDATE tracked_repos SET stage=?").bind(stage).run();
+    const response = await f.request(path());
+    assert.equal(response.status, 200);
+    const png = Buffer.from(await response.arrayBuffer());
+    const hashes = presentationGoldens.filter(row => row.stage === stage).sort(order).map(row => row.frameHashes[0]);
+    assertField(decodePng(png), field, seeds.map(seed => creatureSprite(seed, stage)), hashes);
+    if (stage === 3 && process.env.WORLD_GROWTH_SHOTS)
+      await writeFile(process.env.WORLD_GROWTH_SHOTS + "/banner.png", png);
+  }
+});
+
+test("the longest fitting prefix can show six or five elders", async () => {
+  const field = decodePng(await publicBanner([]));
+  const wide = [21, 22, 49, 213, 233, 247].map(n => n.toString(16).padStart(64, "0"));
+  const narrow = ["01".padStart(64, "0"), ...wide.slice(0, 5)];
+  assertField(decodePng(await publicBanner(wide, first, 4)), field, wide.slice(0, 5).map(seed => creatureSprite(seed, 4)));
+  assertField(decodePng(await publicBanner(narrow, first, 4)), field, narrow.map(seed => creatureSprite(seed, 4)));
 });
 
 test("public banners paint the generated title and domain, and the neutral banner paints only the domain", async () => {
-  const bytes = await publicBanner(bannerSeeds);
+  const short = "9".padStart(32, "0");
+  const bytes = await publicBanner(bannerSeeds, short);
   const neutral = await encodeBanner(null);
-  assert.deepEqual(bytes, await publicBanner(residents));
+  assert.deepEqual(bytes, await publicBanner(residents, short));
   assert.deepEqual(neutral, await encodeBanner(null));
   for (const png of [bytes, neutral]) assert.ok(png.byteLength <= 32 * 1024);
 
@@ -73,8 +118,14 @@ test("public banners paint the generated title and domain, and the neutral banne
   const publicImage = decodePng(bytes);
   const domain = "repogarden.clevercat.app";
   const domainInk = [66, 81, 59];
-  assertLabel(publicImage, gardenName(first) + "'s garden", glyphs.title, 3, [37, 53, 42], 320, 12);
-  assertLabel(publicImage, domain, glyphs.domain, 18, domainInk, 124, 8);
+  assertLabel(publicImage, gardenName(short) + "'s garden", glyphs.title, 3, [37, 53, 42], 122, 12);
+  assertLabel(publicImage, domain, glyphs.domain, 18, domainInk, 122, 8);
+  const long = "2bb26".padStart(32, "0");
+  assert.equal(gardenName(long), "thoughtful-thoughtful-sunbeam");
+  const wrapped = decodePng(await publicBanner([], long));
+  assertLabel(wrapped, "thoughtful-thoughtful-", glyphs.compact, 3, [37, 53, 42], 122, 8);
+  assertLabel(wrapped, "sunbeam's garden", glyphs.compact, 13, [37, 53, 42], 122, 8);
+  assertLabel(wrapped, domain, glyphs.domain, 23, domainInk, 122, 8);
   assertLabel(decodePng(neutral), "", glyphs.title, 0, [], 320, 12);
   assertLabel(decodePng(neutral), domain, glyphs.domain, 12, domainInk, 320, 19);
 });
@@ -258,7 +309,7 @@ test("warm banners reuse encoding and a cold render rechecks visibility before r
     sql: () => ({
       all: async () => {
         reads++;
-        return { results: seeds?.map(seed => ({ seed })) ?? [] };
+        return { results: seeds?.map(seed => ({ seed, stage: null })) ?? [] };
       },
     }),
   } as unknown as Context, first);
@@ -277,5 +328,27 @@ test("warm banners reuse encoding and a cold render rechecks visibility before r
   const raced = await request(cold.headers.get("ETag")!);
   assert.equal(raced.status, 200);
   assert.notEqual(raced.headers.get("ETag"), cold.headers.get("ETag"));
+  const neutral = await request();
+  assert.equal(raced.headers.get("ETag"), neutral.headers.get("ETag"));
   assert.deepEqual(Buffer.from(await raced.arrayBuffer()), Buffer.from(await encodeBanner(null)));
+});
+
+test("changing just the stored stage replaces the pixels and validator", async t => {
+  const f = await fixture(t);
+  const [seed] = bannerSeeds;
+  await seedBanner(f, first, [seed], null);
+  const initial = await f.request(path());
+  const oldTag = initial.headers.get("ETag")!;
+  const oldPixels = Buffer.from(await initial.arrayBuffer());
+  assert.deepEqual(oldPixels, Buffer.from(await publicBanner([seed])));
+
+  await f.db.prepare("UPDATE tracked_repos SET stage=4").run();
+  const changed = await f.request(path(), "GET", undefined, { "If-None-Match": oldTag });
+  assert.equal(changed.status, 200);
+  const newTag = changed.headers.get("ETag")!;
+  assert.notEqual(newTag, oldTag);
+  const pixels = Buffer.from(await changed.arrayBuffer());
+  assert.notDeepEqual(pixels, oldPixels);
+  assert.deepEqual(pixels, Buffer.from(await publicBanner([seed], first, 4)));
+  assert.equal((await f.request(path(), "GET", undefined, { "If-None-Match": newTag })).status, 304);
 });

@@ -1,22 +1,46 @@
 import { gardenName } from "../src/world/identity";
-import { creatureFor } from "../web/creature-identity";
+import { CREATURE_SPRITE_SIZE, creatureSprite, GENERATOR_VERSION } from "../src/world/creature-sprite";
+import type { Stage } from "../src/world/http";
 import glyphs from "./banner-glyphs.json";
-import catalog from "./banner-tiles.json";
 import { publicGardenVisibility, type Context } from "./context";
+import { joinCreatureStage } from "./inventory";
 
 export const gardenBannerPath = /^\/g\/[a-f0-9]{32}\/banner\.png$/;
 
-const creatureTile = 32;
+const tile = CREATURE_SPRITE_SIZE;
 const width = 640;
 const height = 96;
 const scale = 2;
 const maxResidents = 6;
 const cacheLimit = 32;
 const cacheControl = "no-cache, must-revalidate, no-transform";
-const tiles: Readonly<Record<string, string>> = catalog.tiles;
 
 const domain = "repogarden.clevercat.app";
-type Portrait = { gardenId: string; seeds: readonly string[] };
+type Resident = { seed: string; stage: Stage };
+type Portrait = { gardenId: string; residents: readonly Resident[] };
+type Font = Readonly<Record<string, readonly string[]>>;
+
+function lineWidth(line: string, font: Font) {
+  return Array.from(line, char => char === " " ? 3 : font[char][0].length + 1)
+    .reduce((width, advance) => width + advance, 0) - 1;
+}
+
+function bannerTitle(gardenId: string) {
+  const title = gardenName(gardenId) + "'s garden";
+  const fits = (line: string, font: Font) => lineWidth(line, font) <= 122 - 7;
+  if (fits(title, glyphs.title)) return { lines: [title], font: glyphs.title };
+
+  const font = glyphs.compact;
+  const options = Array.from(title, (_, i) => i).slice(1).flatMap(at => {
+    const left = title.slice(0, at).trimEnd();
+    const right = title.slice(at).trimStart();
+    if (!fits(left, font) || !fits(right, font)) return [];
+    const boundary = /[ -]$/.test(left) || title[at] === " " || /[A-Z]/.test(title[at]);
+    return [{ lines: [left, right], boundary, balance: Math.abs(lineWidth(left, font) - lineWidth(right, font)) }];
+  });
+  options.sort((a, b) => Number(b.boundary) - Number(a.boundary) || a.balance - b.balance);
+  return { lines: options[0].lines, font };
+}
 
 function raster(portrait: Portrait | null) {
   // Paint in native art pixels. Each output scanline expands the grid to 2×.
@@ -27,7 +51,7 @@ function raster(portrait: Portrait | null) {
     for (let row = y; row < y + rh; row++)
       pixels.fill(rgb, row * w + x, row * w + x + rw);
   };
-  const text = (label: string, font: Readonly<Record<string, readonly string[]>>, x: number, y: number, rgb: number) => {
+  const text = (label: string, font: Font, x: number, y: number, rgb: number) => {
     for (const char of label) {
       if (char === " ") {
         x += 3;
@@ -46,44 +70,44 @@ function raster(portrait: Portrait | null) {
   rect(1, 31, w - 2, h - 32, daylight ? 0x7e9d53 : 0xb5bc95);
   rect(1, 31, w - 2, 5, daylight ? 0xc8d389 : 0xd8dbc3);
   rect(1, h - 3, w - 2, 2, daylight ? 0x688648 : 0xa1aa84);
-  if (portrait) text(gardenName(portrait.gardenId) + "'s garden", glyphs.title, 7, 3, 0x25352a);
-  text(domain, glyphs.domain, 7, portrait ? 18 : 12, 0x42513b);
+  const title = portrait ? bannerTitle(portrait.gardenId) : null;
+  title?.lines.forEach((line, i) => text(line, title.font, 7, 3 + i * 10, 0x25352a));
+  text(domain, glyphs.domain, 7, title?.lines.length === 2 ? 23 : title ? 18 : 12, 0x42513b);
   for (const x of [16, 41, 68, 121, 173, 188, 234, 274, 302]) {
     rect(x, h - 4, 3, 1, daylight ? 0x688648 : 0xa1aa84);
     rect(x + 1, h - 5, 1, 1, daylight ? 0x9ab46b : 0xcad0b1);
   }
 
-  // The title can span the full top line. Keep the lower left clear for the domain.
   const fieldLeft = 124;
-  const fieldRight = w - 8;
-  const row = portrait?.seeds.slice(0, maxResidents) ?? [];
-  // Adjacent tiles share one transparent edge column to leave room for the rim.
-  const step = creatureTile - 1;
-  const rowWidth = creatureTile + (row.length - 1) * step;
-  const left = fieldLeft + Math.floor((fieldRight - fieldLeft - rowWidth) / 2);
-  row.forEach((seed, slot) => {
-    const sprite = atob(tiles[creatureFor(seed).id]);
-    const dataStart = 1 + sprite.charCodeAt(0) * 3;
-    let cell = 0;
-    for (let i = dataStart; i < sprite.length; i++) {
-      const run = sprite.charCodeAt(i);
-      const count = (run >> 4) + 1;
-      const index = run & 15;
-      if (index) {
-        const p = 1 + (index - 1) * 3;
-        const rgb =
-          (sprite.charCodeAt(p) << 16) |
-          (sprite.charCodeAt(p + 1) << 8) |
-          sprite.charCodeAt(p + 2);
-        for (let n = 0; n < count; n++) {
-          const x = left + slot * step + (cell + n) % creatureTile;
-          const y = 15 + Math.floor((cell + n) / creatureTile);
-          pixels[y * w + x] = rgb;
+  const fieldWidth = 188;
+  const gap = 2;
+  const row = [];
+  let rowWidth = 0;
+  for (const { seed, stage } of portrait?.residents.slice(0, maxResidents) ?? []) {
+    const sprite = creatureSprite(seed, stage);
+    const bounds = sprite.bounds[0];
+    const opaqueWidth = bounds.right - bounds.left + 1;
+    const nextWidth = rowWidth + (row.length ? gap : 0) + opaqueWidth;
+    if (nextWidth > fieldWidth) break;
+    row.push({ pixels: sprite.frames[0], bounds, opaqueWidth, foot: sprite.foot });
+    rowWidth = nextWidth;
+  }
+  let left = fieldLeft + Math.floor((fieldWidth - rowWidth) / 2);
+  for (const sprite of row) {
+    const { left: x0, top, right, bottom } = sprite.bounds;
+    const topOffset = 44 - sprite.foot.y;
+    for (let y = top; y <= bottom; y++) {
+      const frame = sprite.pixels;
+      for (let x = x0; x <= right; x++) {
+        const p = (y * tile + x) * 4;
+        if (frame[p + 3]) {
+          pixels[(y + topOffset) * w + left + x - x0] =
+            frame[p] << 16 | frame[p + 1] << 8 | frame[p + 2];
         }
       }
-      cell += count;
     }
-  });
+    left += sprite.opaqueWidth + gap;
+  }
 
   const stride = 1 + width * 3;
   const scanlines = new Uint8Array(height * stride);
@@ -151,10 +175,15 @@ function cached(key: string) {
   return image;
 }
 
+async function digest(bytes: BufferSource) {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 async function render(key: string, portrait: Portrait | null) {
   const bytes = await encodeBanner(portrait);
-  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  const etag = '"' + Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join("") + '"';
+  const [projectionHash, byteHash] = await Promise.all([digest(new TextEncoder().encode(key)), digest(bytes)]);
+  const etag = `"${projectionHash}.${byteHash}"`;
   cache.delete(key);
   cache.set(key, { bytes, etag });
   if (cache.size > cacheLimit) cache.delete(cache.keys().next().value!);
@@ -162,24 +191,27 @@ async function render(key: string, portrait: Portrait | null) {
 
 async function roster(c: Context, garden: string) {
   const { results } = await c.sql(
-    `SELECT c.seed
+    `SELECT c.seed,maturity.stage
      FROM settings s JOIN gardens g ON g.id=?
      LEFT JOIN installations i ON i.garden_id=g.id
      LEFT JOIN creatures c ON c.garden_id=g.id
+     ${joinCreatureStage("c.seed")}
      WHERE s.id=1 AND ${publicGardenVisibility}
      ORDER BY c.seed LIMIT ${maxResidents}`,
     garden,
-  ).all<{ seed: string | null }>();
-  return results.length ? results.flatMap(({ seed }) => seed === null ? [] : [seed]) : null;
+  ).all<{ seed: string | null; stage: Stage | null }>();
+  return results.length ? results.flatMap(({ seed, stage }) => seed === null ? [] : [{ seed, stage: stage ?? 3 }]) : null;
 }
 
 export async function gardenBanner(c: Context, garden: string) {
   for (;;) {
-    const seeds = await roster(c, garden);
-    const key = seeds === null ? "neutral" : [catalog.version, garden, ...seeds].join("/");
+    const residents = await roster(c, garden);
+    const key = residents === null
+      ? "neutral"
+      : [GENERATOR_VERSION, garden, ...residents.map(({ seed, stage }) => `${seed}:${stage}`)].join("/");
     const image = cached(key);
     if (!image) {
-      await render(key, seeds === null ? null : { gardenId: garden, seeds });
+      await render(key, residents === null ? null : { gardenId: garden, residents });
       // Compression and hashing yield. Check the public projection again
       // before using those bytes or honoring a validator.
       continue;

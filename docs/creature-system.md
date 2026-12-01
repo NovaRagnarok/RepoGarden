@@ -2,14 +2,25 @@
 
 ## Website garden creatures
 
-The website uses four garden families: sprout puffs, meadow mochi, dewdrop
-slimes and bloom folk. Each public seed deterministically picks one of 96
-original sprites in its family. The same sprite appears in the meadow, gardens
-and roster. Appending new artwork to the atlas leaves the v1 selection
-unchanged. Creature names and visibility follow the existing website rules.
+The website and README banner generate sprout puffs, meadow mochi, dewdrop
+slimes and bloom folk from the full public seed. Each creature keeps its
+family, name and motion identity
+as it grows from newborn to young, grown and elder. The generator adds to
+the creature's original shape, keeping its face and colours. Creature names
+and visibility follow the existing website rules.
 
-The habitat draws 32×32 sprites at 2×. Narrow clearings grow down as the crowd
-grows. Reduced motion keeps creatures at home with their eyes open.
+Every form fits a 32×32 sprite and renders at 2× with a shared foot anchor.
+The habitat uses seeded timing for its resting and hopping frames. Narrow
+clearings grow down as the crowd grows. Reduced motion keeps creatures at
+home in the resting frame. The banner centres up to six resting creatures
+in seed order, using their opaque widths to decide what fits.
+
+A creature with no stored stage wears its grown form and reads as
+unclassified in the owner's detail. First classification is quiet.
+After a later advance, the owner garden claims that exact stage before
+showing a brief effect and announcing the new form. Reduced motion shows
+the announcement with the resting form. Owner detail shows each stage
+through the current form and a dim preview of the next one.
 
 ## Terminal invaders
 

@@ -134,7 +134,10 @@ test("two-gardens · local arrival, explicit wave, duplicate and day change", as
   world.owners = true;
   await page.clock.setFixedTime(new Date("2026-11-29T12:30:00Z"));
   world.on("GET " + target, { body: publicGarden });
-  world.on("GET /v1/me", { body: { ...inventory,gardenId: home.gardenId, mode: "open" } });
+  world.on("GET /v1/me", { body: {
+    ...inventory, gardenId: home.gardenId, mode: "open",
+    inventory: [{ ...inventory.inventory[0], stage: 1 }, { seed: "f".repeat(64), state: "public", stage: 4, unseenStage: null }],
+  } });
   let reply = waves.created as { status: number; body: unknown };
   world.on("POST /v1/waves", r => {
     expect(r.postDataJSON()).toEqual({ ...waves.request, toSeed: away.seed });
@@ -148,7 +151,10 @@ test("two-gardens · local arrival, explicit wave, duplicate and day change", as
   await page.getByRole("combobox", { name: "Creature to visit", exact: true }).selectOption(away.seed);
   const requestsBeforeArrival = world.calls.length;
   await bring.click();
-  await expect(page.getByRole("img", { name: worldName(home.seed) })).toBeVisible();
+  const guest = page.getByRole("img", { name: worldName(home.seed) });
+  await expect(guest).toBeVisible();
+  await expect(guest).toHaveAttribute("data-stage", "1");
+  await expect(page.getByRole("img", { name: "sprout" })).toHaveAttribute("data-stage", "3");
   expect(world.calls.length).toBe(requestsBeforeArrival);
   await page.getByRole("button", { name: "Wave", exact: true }).click();
   await expect(page.getByText("Wave sent.")).toBeVisible();

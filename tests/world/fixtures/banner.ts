@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import portraits from "../../../web/tests/creatures.json" with { type: "json" };
 
-// Keep the four already pinned catalog choices and add four independent
-// full-length seeds. Two higher seeds exercise the route's junction at eight.
+// Keep the four pinned world identities and add four independent seeds.
+// Higher seeds exercise the route's ordered prefix.
 export const bannerSeeds = [
   ...portraits.map(({ seed }) => seed),
   ...["Lantern", "Moss Calendar", "Birch Map", "Rain Gauge"].map(name =>

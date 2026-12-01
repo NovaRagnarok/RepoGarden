@@ -3,6 +3,7 @@ import type { ResponseBody } from "../src/world";
 import { signInMessage } from "../src/world/http";
 import { isClosedError, request, ResponseError } from "./api";
 import { habitat } from "./habitat";
+import { lineage, stageLabels } from "./lineage";
 import { action, banner, el, gardenLink, link, note, pagePlate } from "./ui";
 import { moderation, wave } from "./social";
 import { gardenShare } from "./share";
@@ -20,6 +21,46 @@ const gardenIntro = [
 ];
 
 type Owner = ResponseBody<"GET /v1/me">;
+const introduced = new Set<string>();
+
+function showGrowthIntro(gardenId: string, notices: HTMLElement) {
+  if (introduced.has(gardenId)) return;
+  introduced.add(gardenId);
+  const key = "repogarden:growth-intro:" + gardenId;
+  try {
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, "1");
+  } catch {
+    // Seen for this page when persistent browser storage is unavailable.
+  }
+  notices.prepend(el("p", "Your creatures have a new look. As they grow, their shapes change and they keep their faces and colors."));
+}
+
+async function showPromotions(
+  scene: ReturnType<typeof habitat>,
+  announcements: HTMLElement,
+  creatures: readonly (Owner["inventory"][number] & { name: string })[],
+) {
+  for (const { seed, name, stage, unseenStage } of creatures) {
+    if (!scene.isConnected || document.hidden) return;
+    if (stage === null || stage !== unseenStage) continue;
+    try {
+      const { data, mode } = await request(
+        "POST /v1/me/creatures/:s/acknowledge-stage",
+        "/v1/me/creatures/" + seed + "/acknowledge-stage",
+        { body: { stage } },
+      );
+      if (!scene.isConnected || document.hidden || mode === "closed") return;
+      if (data.acknowledged) {
+        announcements.append(el("li", name + " reached the " + stageLabels[stage].toLowerCase() + " stage."));
+        scene.showEvolution(seed);
+      }
+    } catch {
+      // A later owner read can try again if the stage is still unseen.
+    }
+  }
+}
+
 const stateLabels = {
   public: "In your public garden",
   waiting: "Waiting for a slot",
@@ -142,6 +183,7 @@ export async function ownerPage() {
   const sections = el("div");
   sections.className = "owner-sections";
   let scene: ReturnType<typeof habitat> | undefined;
+  let roster: (Owner["inventory"][number] & { name: string })[] = [];
   if (me.connected) {
     const repoNames = me.inventory.length
       ? await request("GET /v1/me/repository-names", "/v1/me/repository-names")
@@ -149,7 +191,7 @@ export async function ownerPage() {
           .catch(() => ({ available: false, names: [] }))
       : { available: true, names: [] };
     const names = new Map(repoNames.names.map(({ seed, name }) => [seed, name]));
-    const roster = me.inventory.map((r) => ({ ...r, name: names.get(r.seed) ?? worldName(r.seed) }));
+    roster = me.inventory.map((r) => ({ ...r, name: names.get(r.seed) ?? worldName(r.seed) }));
     const creatures = roster.map(r => {
       const feedback = note();
       const button = r.state !== "hidden" || me.mode === "open"
@@ -162,7 +204,7 @@ export async function ownerPage() {
           location.replace("/owner");
         }, feedback)
         : undefined;
-      return { ...r, status: stateLabels[r.state], control: button && el("div", button, feedback) };
+      return { ...r, detail: () => lineage(r.seed, r.stage), status: stateLabels[r.state], control: button && el("div", button, feedback) };
     });
     scene = habitat(creatures, { label: "Your garden habitat" });
     if (!repoNames.available) notices.append(note("Couldn't load repository names from GitHub."));
@@ -231,8 +273,21 @@ export async function ownerPage() {
   summary.className = "garden-status";
   const summaryRow = el("div", summary, actions);
   summaryRow.className = "owner-summary";
-  const panel = el("section", notices, summaryRow, sections);
+  const growthIntro = el("div");
+  growthIntro.className = "growth-intro";
+  const announcements = el("ul");
+  announcements.className = "growth-announcements";
+  announcements.setAttribute("role", "log");
+  announcements.setAttribute("aria-label", "Creature growth");
+  const panel = el("section", notices, growthIntro, announcements, summaryRow, sections);
   panel.className = "owner-panel plate";
-  scene.setContent(heading, panel);
+  const garden = scene;
+  garden.setContent(heading, panel, {
+    onConnect() {
+      if (!roster.length || me.mode === "closed") return;
+      showGrowthIntro(me.gardenId, growthIntro);
+      void showPromotions(garden, announcements, roster);
+    },
+  });
   return scene;
 }

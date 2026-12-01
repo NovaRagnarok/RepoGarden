@@ -36,6 +36,7 @@ def glyphs(characters, size, weight):
 def generate():
     tables = {
         "title": glyphs(string.ascii_letters + string.digits + "'.-", 14, 600),
+        "compact": glyphs(string.ascii_letters + "'.-", 10, 500),
         "domain": glyphs(sorted(set("repogarden.clevercat.app")), 10, 500),
     }
     lines = ['{', '  "source": "web/fonts/PixelifySans-Variable.ttf (PixelifySans-OFL.txt)",']
@@ -43,7 +44,7 @@ def generate():
         entries = ",\n".join(
             f"    {json.dumps(char)}: {json.dumps(rows)}" for char, rows in glyph_table.items()
         )
-        lines.append(f'  "{name}": {{\n{entries}\n  }}' + ("," if name == "title" else ""))
+        lines.append(f'  "{name}": {{\n{entries}\n  }}' + ("," if name != "domain" else ""))
     return ("\n".join([*lines, "}", ""])).encode()
 
 

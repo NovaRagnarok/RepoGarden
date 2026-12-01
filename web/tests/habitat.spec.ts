@@ -89,7 +89,7 @@ for (const width of [360, 1280]) {
       gardenId: home.gardenId, mode: "open", retrying: false, connected: true, publicGarden: false,
       settingsUrl: "https://github.com/settings/installations/17",
       inventory: residents.map(({ seed, stage }, i) => ({
-        seed, stage, unseenStage: i === 1 ? stage : null,
+        seed, stage, unseenStage: null,
         state: i === 9 ? "waiting" : i === 10 ? "hidden" : "public",
       })),
     } });
@@ -114,6 +114,9 @@ for (const width of [360, 1280]) {
       await expect(scene).toHaveCount(1);
       await expect(actors).toHaveCount(projects.length);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      const growthShots = process.env.WORLD_GROWTH_SHOTS;
+      if (growthShots && label === "owner" && width === 1280)
+        await scene.locator(".habitat-stage").screenshot({ path: growthShots + "/owner-mixed.png" });
       const screenshots = process.env.WORLD_HABITAT_SCREENSHOTS;
       if (screenshots) await page.screenshot({ path: screenshots + `/${label}-${width}.png`, fullPage: true });
       const creature = scene.locator(".habitat-stage").getByRole("button", { name: firstName, exact: true });
@@ -146,10 +149,14 @@ test("50 creatures animate and reduced motion pins every creature at home", asyn
   await page.clock.install();
   await page.clock.pauseAt(new Date(Date.now() + 60_000));
   await page.setViewportSize({ width: 360, height: 800 });
-  world.on("GET /v1/gardens/" + away.gardenId, { body: {
-    gardenId: away.gardenId, creatures: seeds.map(seed => ({ seed, mood: "resting", name: null, stage: null })),
+  world.owners = true;
+  world.on("GET /v1/me", { body: {
+    gardenId: home.gardenId, mode: "open", retrying: false, connected: true, publicGarden: false,
+    settingsUrl: null,
+    inventory: seeds.map(seed => ({ seed, state: "public", stage: 4, unseenStage: null })),
   } });
-  await page.goto("/g/" + away.gardenId);
+  world.on("GET /v1/me/inbox", { body: { items: [], nextBefore: null } });
+  await page.goto("/owner");
   const actors = page.locator(".habitat-actor");
   const transforms = () => actors.evaluateAll(nodes => nodes.map(node => (node as HTMLElement).style.transform));
   await expect(actors).toHaveCount(50);
@@ -162,6 +169,45 @@ test("50 creatures animate and reduced motion pins every creature at home", asyn
   const stationary = await transforms();
   await page.clock.fastForward(3500);
   expect(await transforms()).toEqual(stationary);
+  await expect(page.locator(".habitat-stage canvas[data-stage='4'][data-pose='rest']")).toHaveCount(50);
+  await actors.first().focus();
+  await expect(page.locator(".habitat-card").getByRole("button", { name: "Hide" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   expect(errors).toEqual([]);
+});
+
+test("48 mixed-stage meadow residents fit a narrow clearing and stay above the ground", async ({ page, world }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const residents = seeds.slice(0, 48).map((seed, i) => ({
+    seed, gardenId: i % 2 ? home.gardenId : away.gardenId, mood: "resting" as const,
+    stage: ([1, 2, 3, 4, null] as const)[i % 5],
+  }));
+  world.manifest = { ...world.manifest, residents, warmPairs: [[residents[0].seed, residents[1].seed]] };
+  await page.goto("/");
+  const stage = page.locator(".habitat-stage");
+  await expect(stage.locator(".habitat-actor")).toHaveCount(48);
+  const terrain = (await stage.boundingBox())!;
+  const bounds = await stage.locator("world-portrait canvas").evaluateAll(nodes =>
+    nodes.map(node => {
+      const canvas = node as HTMLCanvasElement;
+      const box = canvas.getBoundingClientRect();
+      const feet = canvas.getContext("2d")!.getImageData(0, 30, 32, 1).data;
+      return {
+        x: box.x, y: box.y, size: box.width,
+        planted: feet.some((value, i) => i % 4 === 3 && value === 255),
+        anchor: canvas.closest("button")!.getBoundingClientRect().bottom,
+      };
+    }));
+  for (const [i, box] of bounds.entries()) {
+    expect(box.planted).toBe(true);
+    expect(box.size).toBe(64);
+    expect(box.x).toBeGreaterThanOrEqual(terrain.x);
+    expect(box.x + box.size).toBeLessThanOrEqual(terrain.x + terrain.width);
+    expect(box.y + 62).toBe(box.anchor);
+    expect(bounds.slice(i + 1).every(other =>
+      Math.abs(box.x - other.x) >= box.size || Math.abs(box.y - other.y) >= box.size)).toBe(true);
+  }
+  const shots = process.env.WORLD_GROWTH_SHOTS;
+  if (shots) await stage.screenshot({ path: shots + "/meadow.png" });
 });
