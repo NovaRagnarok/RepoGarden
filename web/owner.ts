@@ -67,6 +67,25 @@ const stateLabels = {
   hidden: "Hidden",
 };
 
+function copyBadge(gardenId: string, seed: string, feedback: HTMLElement) {
+  const garden = new URL("/g/" + gardenId, location.origin).href;
+  const markdown = `[![${worldName(seed)}](${garden}/${seed}/badge.png)](${garden})`;
+  return action("Copy badge", async () => {
+    try {
+      await navigator.clipboard.writeText(markdown);
+      feedback.textContent = "Markdown copied.";
+      feedback.scrollIntoView({ block: "nearest" });
+    } catch {
+      const snippet = el("textarea");
+      snippet.readOnly = true;
+      snippet.value = markdown;
+      feedback.replaceChildren(el("label", "Copy the selected Markdown.", snippet));
+      snippet.focus();
+      snippet.select();
+    }
+  }, feedback);
+}
+
 function publicGardenSummary(inventory: Owner["inventory"]) {
   if (!inventory.length)
     return "No creatures yet. Choose repositories on GitHub.";
@@ -204,7 +223,10 @@ export async function ownerPage() {
           location.replace("/owner");
         }, feedback)
         : undefined;
-      return { ...r, detail: () => lineage(r.seed, r.stage), status: stateLabels[r.state], control: button && el("div", button, feedback) };
+      const control = button && el("div", button, feedback);
+      if (control && me.publicGarden && r.state === "public")
+        feedback.before(" ", copyBadge(me.gardenId, r.seed, feedback));
+      return { ...r, detail: () => lineage(r.seed, r.stage), status: stateLabels[r.state], control };
     });
     scene = habitat(creatures, { label: "Your garden habitat" });
     if (!repoNames.available) notices.append(note("Couldn't load repository names from GitHub."));
