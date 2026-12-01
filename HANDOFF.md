@@ -1,6 +1,6 @@
 # HANDOFF
 
-Updated: 2026-11-29
+Updated: 2026-12-01
 Status: ACTIVE (no level-up run active)
 
 ## Outcome
@@ -34,11 +34,18 @@ The website connects selected personal GitHub repositories to the existing garde
   - **Webhooks:** signed deliveries were verified through the proxy, and forged or unsigned ones were refused.
   - **Removal:** hide, GitHub deselection by webhook, disconnect (old link 404), and reconnect with the same creature identity all worked, and the state survived a restart.
 - The website wears the owner-picked "Daylight diorama" style (#120, #121), live and verified on 2026-11-29. On every page a sunlit pixel landscape fills the width, with cream plates, Pixelify Sans headings and Atkinson Hyperlegible Next text and numbers, served from the site itself under OFL. The page opts out of forced dark recolouring. A fresh looks critic compared the build with the approved frames at 1280 and 360 px and passed all four.
-- The website's creatures are cute garden residents (#123), live and verified on
-  2026-11-29. There are four owner-picked families (sprout puffs, meadow mochi,
-  dewdrop slimes, bloom folk) and 384 designs, chosen from each public seed and
-  drawn at 32x32. Resting creatures scatter across the meadow without overlapping.
-  The terminal keeps its local invaders. No level-up run is active.
+- Website creatures are drawn from code and grow up (#136, #137, #138), live
+  since 2026-12-01 at 1dddd87. Each public seed draws a mirrored pixel
+  creature in one of four families (sprout, mochi, dewdrop, bloom) with seeded
+  colours. It has four life stages (newborn, young, grown, elder), and each
+  stage keeps the previous one as its core. The stage comes from a maturity
+  score (age, commits, tags, contributors, stars and forks, read with the
+  existing metadata permission) and never goes down. Owners see the lineage and
+  a short moment when a creature grows. The README banner draws the same
+  pixels. The v1 creature atlas is retired. Until a creature's first complete
+  reading it shows the grown form. At deploy all 22 residents were still
+  unread, and readings fill in over the next syncs (four repositories per
+  sync). The terminal keeps its local invaders. No level-up run is active.
 - Sign-up is open to any personal GitHub account (#127), live and verified on
   2026-11-29. Invites no longer gate anything. A total-gardens cap (50 by
   default, operator `garden-cap` API) and the world mode switch are the brake.
