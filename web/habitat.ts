@@ -1,14 +1,18 @@
 import { encounter, pairResidents, worldName } from "../src/world";
-import type { Manifest } from "../src/world";
+import type { ResponseBody, Stage } from "../src/world/http";
 import layouts from "../tests/world/fixtures/scenes.json" with { type: "json" };
 import { habitatProp, landscape, paintLandscape } from "./art";
 import { creaturePortrait, type CreaturePose } from "./creature-art";
 import { habitatCreatureSize, habitatCreatureTop, habitatLayout, habitatPosition, type Facing, type HabitatGroup, type Point } from "./habitat-motion";
 import { contentColumn, el, gardenLink, gardenTitle, link } from "./ui";
 
+type Manifest = ResponseBody<"GET /v1/meadow">;
+
 type Creature = {
   seed: string;
   name: string;
+  stage: Stage | null;
+  detail?: () => HTMLElement;
   state?: "public" | "hidden" | "waiting" | "visiting";
   status?: string;
   mood?: Manifest["residents"][number]["mood"];
@@ -36,7 +40,8 @@ class WorldPortrait extends HTMLElement {
   private motion = 0;
 
   setCreature(creature: Creature) {
-    const { canvas, paint, motion } = creaturePortrait(creature.seed);
+    const { canvas, paint, family, motion } = creaturePortrait(creature.seed, creature.stage);
+    this.dataset.family = family;
     this.motion = motion;
     canvas.setAttribute("role", "img");
     canvas.setAttribute("aria-label", creature.name);
@@ -46,13 +51,9 @@ class WorldPortrait extends HTMLElement {
   }
 
   showFrame(time: number, still: boolean, walking: boolean) {
-    const elapsed = time + this.motion % 6000;
-    let pose: CreaturePose = "rest";
-    if (!still) {
-      if (walking) pose = elapsed % 320 < 160 ? "step" : "rest";
-      else if (elapsed % 6000 < 120) pose = "blink";
-      else if (elapsed % 1000 >= 500) pose = "idle";
-    }
+    const period = walking ? 320 : 1800 + this.motion % 601;
+    const hop = !still && (time + this.motion % 6000) % period < (walking ? 160 : 140);
+    const pose: CreaturePose = hop ? "hop" : "rest";
     if (pose === this.previous) return;
     this.previous = pose;
     this.paintFrame?.(pose);
@@ -88,12 +89,15 @@ class HabitatScene extends HTMLElement {
   private cardHeight = 0;
   private plateBottom = 0;
   private scenePlate?: HTMLElement;
+  private onConnect?: () => void;
 
   setContent(heading: HTMLHeadingElement | null, beforeRoster?: Node, options: {
     scenePlate?: HTMLElement;
     afterRoster?: Node;
+    onConnect?: () => void;
   } = {}) {
     const { scenePlate, afterRoster } = options;
+    this.onConnect = options.onConnect;
     if (heading) heading.className = "title-plate plate";
     if (scenePlate) {
       scenePlate.classList.add("scene-plate", "plate");
@@ -127,6 +131,8 @@ class HabitatScene extends HTMLElement {
     document.addEventListener("visibilitychange", this.resume);
     this.layout();
     this.resume();
+    this.onConnect?.();
+    this.onConnect = undefined;
   }
 
   disconnectedCallback() {
@@ -135,6 +141,16 @@ class HabitatScene extends HTMLElement {
     this.motion.removeEventListener("change", this.resume);
     document.removeEventListener("visibilitychange", this.resume);
     cancelAnimationFrame(this.frame);
+  }
+
+  showEvolution(seed: string) {
+    const actor = this.actors.get(seed);
+    if (!actor || this.motion.matches) return;
+    const effect = el("span");
+    effect.className = "evolution-sparks";
+    effect.setAttribute("aria-hidden", "true");
+    window.setTimeout(() => effect.remove(), 1400);
+    actor.sprite.append(effect);
   }
 
   setResidents(creatures: readonly Creature[], meetings: readonly Meeting[]) {
@@ -187,7 +203,7 @@ class HabitatScene extends HTMLElement {
 
       const caption = el("span", el("strong", name));
       if (state && state !== "visiting" && status) caption.append(el("span", status));
-      const portrait = el("span", creaturePortrait(seed).canvas);
+      const portrait = el("span", creaturePortrait(seed, creature.stage).canvas);
       portrait.className = "portrait";
       portrait.setAttribute("aria-hidden", "true");
       const rosterButton = el("button", portrait, caption);
@@ -310,6 +326,7 @@ class HabitatScene extends HTMLElement {
       this.card.append(el("p", meeting.name + " with " + partner.name + "."));
     }
     if (meeting?.warm) this.card.append(el("p", "One of these creatures waved to the other yesterday."));
+    if (creature.detail) this.card.append(creature.detail());
     if (creature.control) this.card.append(creature.control);
     button.after(this.card);
     this.card.hidden = false;

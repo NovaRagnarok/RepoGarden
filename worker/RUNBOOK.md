@@ -78,6 +78,26 @@ stage to the owner. The acknowledge-stage endpoint reports whether that exact
 stage was claimed, so concurrent sessions display it once. The meadow reads
 the live stage alongside its existing daily placement and mood snapshot.
 
+## Generated creature presentation
+
+Release the browser assets and banner Worker from the same reviewed SHA.
+The browser generates both poses from the public seed and the Worker
+draws the resting pose into the 640×96 README PNG. The release no longer
+needs a creature atlas at runtime. The owner introduction is stored in
+browser local storage for each garden. Stage acknowledgement stays in D1
+and is shared by all sessions.
+
+On the release candidate, check the owner scene and lineage, a signed-out
+garden, a same-day meadow resident and the PNG for the same seed and stage.
+Revalidate the PNG with its old ETag after a stage change. Expect 200 and
+a new validator, then 304 for that validator. Hide the garden and verify
+that the same URL returns the neutral PNG with its own validator.
+
+For rollback, switch both browser and Worker to the previously rehearsed
+release SHA. Keep the migrated D1 and its stage and acknowledgement data.
+Reload open tabs if the rolled-back release uses the earlier HTTP shapes.
+Use the earlier release's own compiled assets, including its atlas.
+
 ## Rollover measurement
 
 The local admission rehearsal used 50 gardens at the 50-creature cap and

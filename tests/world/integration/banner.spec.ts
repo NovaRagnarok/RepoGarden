@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { creatureFor } from "../../../web/creature-identity";
 import { bannerSeeds, extraSeeds } from "../fixtures/banner";
 import { localWorld } from "./local-world";
 
@@ -66,10 +65,10 @@ test("README share uses the anonymous image and offers selectable Markdown at 36
       field.value.slice(field.selectionStart, field.selectionEnd))).toBe(markdown);
 
     await page.goto(garden);
-    const ids = bannerSeeds.slice(0, 6).map(seed => creatureFor(seed).id);
-    for (const catalog of new Set(ids))
-      await expect(page.locator(`canvas[data-catalog="${catalog}"][data-pose="rest"]`).first()).toBeAttached();
-    const differingPixels = await page.evaluate(async ({ ids, imageUrl, emptyUrl }) => {
+    const seeds = bannerSeeds.slice(0, 6);
+    for (const seed of seeds)
+      await expect(page.locator(`world-portrait[data-seed="${seed}"] canvas[data-pose="rest"]`)).toBeAttached();
+    const differingPixels = await page.evaluate(async ({ seeds, imageUrl, emptyUrl }) => {
       const image = async (url: string) => {
         const png = new Image();
         png.src = url;
@@ -87,15 +86,34 @@ test("README share uses the anonymous image and offers selectable Markdown at 36
       const actual = canvas(), expected = canvas();
       actual.drawImage(await image(imageUrl), 0, 0);
       expected.drawImage(await image(emptyUrl), 0, 0);
-      ids.forEach((id, index) => {
-        const rest = document.querySelector<HTMLCanvasElement>(`canvas[data-catalog="${id}"][data-pose="rest"]`)!;
-        expected.drawImage(rest, 248 + index * 62, 30, 64, 64);
-      });
+      const row = [];
+      let nativeWidth = 0;
+      for (const seed of seeds) {
+        const rest = document.querySelector<HTMLCanvasElement>(`world-portrait[data-seed="${seed}"] canvas`)!;
+        const pixels = rest.getContext("2d")!.getImageData(0, 0, 32, 32).data;
+        let left = 32, right = 0;
+        for (let p = 3; p < pixels.length; p += 4) {
+          if (pixels[p] === 0) continue;
+          const x = (p >> 2) % 32;
+          left = Math.min(left, x);
+          right = Math.max(right, x);
+        }
+        const width = right - left + 1;
+        const total = nativeWidth + (row.length ? 2 : 0) + width;
+        if (total > 188) break;
+        nativeWidth = total;
+        row.push({ rest, left, width });
+      }
+      let x = 124 + Math.floor((188 - nativeWidth) / 2);
+      for (const { rest, left, width } of row) {
+        expected.drawImage(rest, left, 0, width, 32, x * 2, 28, width * 2, 64);
+        x += width + 2;
+      }
       // The empty garden has its own title. Compare the creature field only.
-      const a = actual.getImageData(248, 30, 392, 66).data;
-      const b = expected.getImageData(248, 30, 392, 66).data;
+      const a = actual.getImageData(248, 28, 392, 68).data;
+      const b = expected.getImageData(248, 28, 392, 68).data;
       return a.reduce((count, value, i) => count + Number(value !== b[i]), 0);
-    }, { ids, imageUrl, emptyUrl: world.origin + "/g/" + emptyId + "/banner.png" });
+    }, { seeds, imageUrl, emptyUrl: world.origin + "/g/" + emptyId + "/banner.png" });
     expect(differingPixels).toBe(0);
 
     await world.mode("read_only");

@@ -2,85 +2,21 @@
   {
     "seed": "96a41ec4902ba85503dce7adc373a122c7b9bc491a28d2dd8586c097d641519a",
     "name": "satiny-stitch",
-    "id": "dewdrop-06",
-    "sha256": "431287687063f14101143f2e5c9c9638d2b44b599ed883410909778654b3062e",
-    "footRow": 30,
-    "eyes": [
-      [
-        4,
-        21,
-        4,
-        5
-      ],
-      [
-        15,
-        21,
-        4,
-        5
-      ]
-    ]
+    "motion": 4196092778
   },
   {
     "seed": "382017f3c389ef270da1802034b1100989f04bac4f61a25fead32f02528e0ae2",
     "name": "purringEddy",
-    "id": "sprout-18",
-    "sha256": "c18a6f33514b120f7f2bc05421fea50dccc4a06ac7a7aed9419984ca06b3a42c",
-    "footRow": 30,
-    "eyes": [
-      [
-        7,
-        20,
-        3,
-        4
-      ],
-      [
-        15,
-        20,
-        3,
-        4
-      ]
-    ]
+    "motion": 200974114
   },
   {
     "seed": "80a1d6fc3981b66b654e5e63bfc58d576b52fc2a6c5b0cbaa64e7beb127d4a05",
     "name": "scamperingPaw",
-    "id": "bloom-34",
-    "sha256": "a12bd0161fb6743cd4363d328690878fc0f575ecac5501bc1917dfff054d27ac",
-    "footRow": 30,
-    "eyes": [
-      [
-        10,
-        19,
-        3,
-        4
-      ],
-      [
-        17,
-        19,
-        3,
-        4
-      ]
-    ]
+    "motion": 3527294103
   },
   {
     "seed": "0000000000000000000000000000000000000000000000000000000000000002",
     "name": "dainty-patch",
-    "id": "mochi-16",
-    "sha256": "2c8011daa367cd80ea3289db62fa30095679576ce68dda607a25662a2f5d167b",
-    "footRow": 30,
-    "eyes": [
-      [
-        6,
-        16,
-        3,
-        4
-      ],
-      [
-        14,
-        16,
-        3,
-        4
-      ]
-    ]
+    "motion": 2737522184
   }
 ]

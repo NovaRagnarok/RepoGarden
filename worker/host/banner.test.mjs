@@ -48,8 +48,9 @@ test("built host delivers a self-contained README PNG to an anonymous image clie
       const { width, height, chunks } = decodePng(bytes);
       assert.deepEqual([width, height], [640, 96]);
       assert.deepEqual(chunks, ["IHDR", "IDAT", "IEND"]);
-      const etag = '"' + createHash("sha256").update(bytes).digest("hex") + '"';
-      assert.equal(response.headers.get("etag"), etag);
+      const etag = response.headers.get("etag");
+      const byteDigest = createHash("sha256").update(bytes).digest("hex");
+      assert.match(etag, new RegExp(`^"[0-9a-f]{64}\\.${byteDigest}"$`));
       assert.equal((await banner({ "If-None-Match": etag })).status, 304);
       db.prepare("UPDATE gardens SET hidden=1 WHERE id=?").run(id);
       const hidden = await banner({ "If-None-Match": etag });

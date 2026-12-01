@@ -91,8 +91,7 @@ test("host serves the migrated Worker, its assets and its midnight handler", asy
     const assets = await readdir(".world/web/assets");
     const asset = "/assets/" + assets.find((file) => file.endsWith(".css"));
     const fonts = assets.filter((file) => file.endsWith(".ttf"));
-    const atlas = assets.find((file) => /^atlas-.*\.png$/.test(file));
-    assert.ok(atlas);
+    assert.equal(assets.some(file => /^atlas-.*\.png$/.test(file)), false);
     const closed = await call("/v1/meadow");
     assert.equal(closed.status, 503);
     assert.equal(closed.headers.get("World-Mode"), "closed");
@@ -119,10 +118,6 @@ test("host serves the migrated Worker, its assets and its midnight handler", asy
       assert.match(response.headers.get("content-type"), /^font\/ttf\b/);
       assert.ok((await response.arrayBuffer()).byteLength > 0);
     }
-    const image = await call("/assets/" + atlas);
-    assert.equal(image.status, 200);
-    assert.match(image.headers.get("content-type"), /^image\/png\b/);
-    assert.deepEqual(Buffer.from(await image.arrayBuffer()), await readFile("web/assets/creatures/v1/atlas.png"));
     const payload = '{  "zen" : "hello" }';
     const signature =
       "sha256=" + createHmac("sha256", "fixture").update(payload).digest("hex");

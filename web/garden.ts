@@ -8,7 +8,9 @@ import { action, banner, el, gardenTitle, link, note } from "./ui";
 
 type Garden = ResponseBody<"GET /v1/gardens/:G">;
 
-function visitorControls(garden: Garden, mode: Mode, bring: (guest: string, host: string, gardenId: string) => void) {
+type Guest = Pick<ResponseBody<"GET /v1/me">["inventory"][number], "seed" | "stage">;
+
+function visitorControls(garden: Garden, mode: Mode, bring: (guest: Guest, host: string, gardenId: string) => void) {
   const controls = el("div");
   const status = note();
   // Anonymous browsing never probes the private session. The visitor opens
@@ -39,7 +41,9 @@ function visitorControls(garden: Garden, mode: Mode, bring: (guest: string, host
     const arrive = action("Bring creature here", async () => {
       const host = to.select.value;
       const guest = from.select.value;
-      bring(guest, host, owner.gardenId);
+      const resident = roster.find(({ seed }) => seed === guest);
+      if (!resident) return;
+      bring(resident, host, owner.gardenId);
       visit.replaceChildren(note(worldName(guest) + " is here with " + worldName(host) + "."));
       if (mode !== "read_only" && owner.mode === "open") visit.append(wave("Wave", guest, garden.gardenId, host));
     }, status);
@@ -62,13 +66,14 @@ export async function gardenPage(id: string) {
     seed: creature.seed,
     name: creature.name ?? worldName(creature.seed),
     mood: creature.mood,
+    stage: creature.stage,
     github: creature.name ? "/v1/gardens/" + id + "/links/" + creature.seed : undefined,
   }));
   const scene = habitat(creatures, { label: "Garden habitat" });
   const controls = visitorControls(data, mode, (guest, host, gardenId) => {
     scene.setResidents(
-      [...creatures, { seed: guest, name: worldName(guest), gardenId, state: "visiting", status: "Visiting" }],
-      [{ seeds: [guest, host] }],
+      [...creatures, { ...guest, name: worldName(guest.seed), gardenId, state: "visiting", status: "Visiting" }],
+      [{ seeds: [guest.seed, host] }],
     );
   });
   const panel = el("section");

@@ -46,7 +46,7 @@ async function page() {
 }
 
 const main = document.querySelector("main")!;
-const mark = el("span", creaturePortrait("ca".padStart(64, "0")).canvas);
+const mark = el("span", creaturePortrait("ca".padStart(64, "0"), null).canvas);
 mark.className = "portrait";
 mark.setAttribute("aria-hidden", "true");
 document.querySelector(".brand")!.prepend(mark);

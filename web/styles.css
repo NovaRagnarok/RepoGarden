@@ -118,7 +118,7 @@ header .brand {
   flex: none;
   overflow: hidden;
 }
-.portrait canvas { display: block; width: 32px; height: 32px; }
+.portrait canvas { display: block; width: 64px; height: 64px; }
 
 habitat-scene { display: block; }
 habitat-scene:has(> .scene-plate) {
@@ -201,6 +201,49 @@ world-portrait[data-facing="left"] canvas { transform: scaleX(-1); }
 .habitat-actor[data-state="hidden"] world-portrait { opacity: .48; }
 .habitat-actor[data-state="waiting"] world-portrait { filter: saturate(.35); }
 
+.evolution-sparks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.evolution-sparks::before, .evolution-sparks::after {
+  content: "";
+  position: absolute;
+  left: var(--spark-x);
+  top: 38%;
+  width: 12px;
+  height: 12px;
+  background: var(--spark-color);
+  clip-path: var(--spark-shape);
+  animation: growth-spark 1.25s steps(8, end) both;
+}
+.evolution-sparks::before { --spark-x: 4%; --spark-drift: -6px; }
+.evolution-sparks::after { --spark-x: 78%; --spark-drift: 6px; animation-delay: .12s; }
+world-portrait[data-family="sprout"] {
+  --spark-color: #e1f3a4;
+  --spark-shape: polygon(0 66%, 16% 66%, 16% 33%, 33% 33%, 33% 16%, 66% 16%, 66% 0, 100% 0, 100% 50%, 83% 50%, 83% 66%, 66% 66%, 66% 83%, 33% 83%, 33% 100%, 0 100%);
+}
+world-portrait[data-family="mochi"] {
+  --spark-color: #ffe0bd;
+  --spark-shape: polygon(25% 0, 75% 0, 75% 25%, 100% 25%, 100% 75%, 75% 75%, 75% 100%, 25% 100%, 25% 75%, 0 75%, 0 25%, 25% 25%);
+}
+world-portrait[data-family="dewdrop"] {
+  --spark-color: #a5f1fa;
+  --spark-shape: polygon(33% 0, 66% 0, 66% 33%, 83% 33%, 83% 50%, 100% 50%, 100% 83%, 83% 83%, 83% 100%, 16% 100%, 16% 83%, 0 83%, 0 50%, 16% 50%, 16% 33%, 33% 33%);
+}
+world-portrait[data-family="bloom"] {
+  --spark-color: #ffe071;
+  --spark-shape: polygon(33% 0, 66% 0, 66% 33%, 100% 33%, 100% 66%, 66% 66%, 66% 100%, 33% 100%, 33% 66%, 0 66%, 0 33%, 33% 33%);
+}
+@keyframes growth-spark {
+  from { opacity: 0; transform: translateY(4px); }
+  20%, 70% { opacity: 1; }
+  to { opacity: 0; transform: translate(var(--spark-drift), -30px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .evolution-sparks { display: none; }
+}
+
 .plate, .habitat-card {
   position: relative;
   background: var(--plate);
@@ -221,6 +264,24 @@ world-portrait[data-facing="left"] canvas { transform: scaleX(-1); }
 .habitat-card p + p { margin-top: var(--space-1); }
 .habitat-card button { margin-top: var(--space-2); font-size: var(--type-small); }
 .habitat-card a { width: fit-content; }
+.creature-lineage {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(64px, 1fr));
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+  font-size: var(--type-small);
+}
+.creature-lineage li { display: grid; justify-items: center; background: var(--well); }
+.creature-lineage li[aria-current="step"] { box-shadow: inset 0 0 0 1px var(--edge); }
+.creature-lineage canvas { width: 64px; height: 64px; }
+.creature-lineage .next-form canvas { opacity: .46; }
+.creature-lineage .next-form { color: var(--subtle); }
+.growth-intro:not(:empty), .growth-announcements:not(:empty) { margin-bottom: var(--space-3); }
+.growth-announcements { list-style: none; padding: 0; }
+
 .habitat-stage::after {
   content: "";
   position: absolute;
@@ -260,7 +321,7 @@ world-portrait[data-facing="left"] canvas { transform: scaleX(-1); }
 .roster li { border-top: 1px solid var(--rule); }
 .roster button {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
+  grid-template-columns: 66px minmax(0, 1fr);
   align-items: start;
   gap: var(--space-2);
   width: 100%;
@@ -282,8 +343,8 @@ world-portrait[data-facing="left"] canvas { transform: scaleX(-1); }
 }
 .roster button strong + span { color: var(--subtle); }
 .roster .portrait {
-  width: 36px;
-  height: 36px;
+  width: 66px;
+  height: 66px;
   background: var(--well);
   border: 1px solid var(--rule);
   box-shadow: var(--well-shadow);
