@@ -1,10 +1,11 @@
 import { encounter, pairResidents, worldName } from "../src/world";
 import type { ResponseBody, Stage } from "../src/world/http";
 import layouts from "../tests/world/fixtures/scenes.json" with { type: "json" };
-import { habitatProp, landscape, paintLandscape } from "./art";
+import { habitatProp, landscape, paintLandscape, Precipitation } from "./art";
 import { creaturePortrait, type CreaturePose } from "./creature-art";
 import { habitatCreatureSize, habitatCreatureTop, habitatLayout, habitatPosition, type Facing, type HabitatGroup, type Point } from "./habitat-motion";
 import { contentColumn, el, gardenLink, gardenTitle, link } from "./ui";
+import { activeShare, weatherFor, type Weather } from "./weather";
 
 type Manifest = ResponseBody<"GET /v1/meadow">;
 
@@ -69,6 +70,7 @@ function place(node: HTMLElement, point: Point, scale: number) {
 class HabitatScene extends HTMLElement {
   private ground = landscape();
   private stage = el("div", this.ground);
+  private precipitation?: Precipitation;
   private card = el("div");
   private roster = el("details");
   private zoom = matchMedia("(min-width: 800px)");
@@ -90,6 +92,12 @@ class HabitatScene extends HTMLElement {
   private plateBottom = 0;
   private scenePlate?: HTMLElement;
   private onConnect?: () => void;
+
+  constructor(private readonly weather?: Weather) {
+    super();
+    if (weather?.snow || weather?.sky === "drizzle")
+      this.precipitation = new Precipitation(weather.snow);
+  }
 
   setContent(heading: HTMLHeadingElement | null, beforeRoster?: Node, options: {
     scenePlate?: HTMLElement;
@@ -156,6 +164,7 @@ class HabitatScene extends HTMLElement {
   setResidents(creatures: readonly Creature[], meetings: readonly Meeting[]) {
     this.dismiss();
     this.stage.replaceChildren(this.ground);
+    if (this.precipitation) this.stage.append(this.precipitation.canvas);
     this.actors.clear();
     this.meetings.clear();
     this.groups = [];
@@ -248,7 +257,8 @@ class HabitatScene extends HTMLElement {
     this.width = width;
     this.scale = scale;
     this.inset = inset;
-    paintLandscape(this.ground, width, this.plan.height, inset);
+    paintLandscape(this.ground, width, this.plan.height, inset, this.weather);
+    this.precipitation?.resize(width, inset + 46, scale);
     this.ground.style.width = `${width * scale}px`;
     this.stage.style.setProperty("--zoom", `${scale}px`);
     this.stage.style.setProperty("--scene-inset", `${inset * scale}px`);
@@ -261,6 +271,7 @@ class HabitatScene extends HTMLElement {
     if (!this.width || document.hidden) return;
     const time = Date.now();
     const still = this.motion.matches;
+    this.precipitation?.draw(still ? 0 : time);
     for (const [seed, route] of this.plan.routes) {
       const actor = this.actors.get(seed)!;
       const point = habitatPosition(route, time, still);
@@ -352,8 +363,8 @@ class HabitatScene extends HTMLElement {
 
 customElements.define("habitat-scene", HabitatScene);
 
-export function habitat(creatures: readonly Creature[], opts: { label: string; meetings?: readonly Meeting[] }) {
-  const scene = new HabitatScene();
+export function habitat(creatures: readonly Creature[], opts: { label: string; meetings?: readonly Meeting[]; weather?: Weather }) {
+  const scene = new HabitatScene(opts.weather);
   scene.setAttribute("role", "group");
   scene.setAttribute("aria-label", opts.label);
   scene.setResidents(creatures, opts.meetings ?? []);
@@ -374,5 +385,8 @@ export async function meadowHabitat(manifest: Manifest) {
     } satisfies Meeting;
   }));
   const creatures = manifest.residents.map(r => ({ ...r, name: worldName(r.seed) }));
-  return habitat(creatures, { label: "Meadow habitat", meetings: pairs.filter(pair => pair !== null) });
+  const share = manifest.activeShare === undefined ? activeShare(manifest.residents) : manifest.activeShare;
+  return habitat(creatures, {
+    label: "Meadow habitat", meetings: pairs.filter(pair => pair !== null), weather: weatherFor(share, manifest.day),
+  });
 }
