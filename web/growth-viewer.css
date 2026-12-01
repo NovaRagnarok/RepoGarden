@@ -41,14 +41,15 @@
 .growth-viewer figcaption strong { font: 650 20px/1.2 var(--heading-font); }
 .growth-viewer fieldset {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: var(--space-1);
   margin: 0;
   padding: 0;
   border: 0;
 }
 .growth-viewer legend { padding: 0 0 var(--space-2); font-weight: 700; }
-.growth-viewer fieldset + p { margin-top: var(--space-3); }
+.growth-viewer > p { margin-top: var(--space-3); }
 .growth-viewer label {
   position: relative;
   display: grid;
@@ -56,6 +57,7 @@
   padding-bottom: var(--space-1);
   border: 1px solid var(--rule);
   font-size: var(--type-small);
+  text-align: center;
   cursor: pointer;
 }
 .growth-viewer label canvas { display: block; width: 64px; max-width: 100%; height: auto; }

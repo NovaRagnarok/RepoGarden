@@ -1,6 +1,6 @@
 import type { Stage } from "../src/world/http";
 import { creaturePortrait } from "./creature-art";
-import { stageLabels, stages } from "./lineage";
+import { stageLabels, stagesThroughNext } from "./lineage";
 import { el } from "./ui";
 import "./growth-viewer.css";
 
@@ -10,6 +10,20 @@ const familyNames = {
   dewdrop: "Dewdrop slime",
   bloom: "Bloom folk",
 };
+
+function previewPortrait(seed: string, stage: Stage, next: boolean) {
+  const { canvas } = creaturePortrait(seed, stage);
+  canvas.setAttribute("aria-hidden", "true");
+  if (next) {
+    const context = canvas.getContext("2d")!;
+    context.save();
+    context.globalCompositeOperation = "source-in";
+    context.fillStyle = "rgb(48 48 48 / 46%)";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.restore();
+  }
+  return canvas;
+}
 
 export function growthViewer(seed: string, name: string, stage: Stage | null) {
   const open = el("button", "See growth stages");
@@ -29,14 +43,11 @@ export function growthViewer(seed: string, name: string, stage: Stage | null) {
     // Let the browser close this dialog before Escape can dismiss the habitat card.
     dialog.onkeydown = event => { if (event.key === "Escape") event.stopPropagation(); };
 
-    const initial = stage ?? 1;
-    const { canvas, family } = creaturePortrait(seed, initial);
+    const { canvas, family } = creaturePortrait(seed, stage);
     const art = el("div", canvas);
     art.setAttribute("aria-hidden", "true");
-    const label = (step: Stage) => stage === step ? stageLabels[step] : stageLabels[step] + " preview";
-    const previewLabel = el("strong", label(initial));
-    const reading = stage === null ? "Current stage unknown" : "Currently " + stageLabels[stage].toLowerCase();
-    const current = el("span", stage === initial ? "Current form" : reading);
+    const previewLabel = el("strong", stageLabels[stage ?? 3]);
+    const current = el("span", stage === null ? "Stage not yet measured" : "Current form");
     current.id = "growth-stage-reading";
     dialog.setAttribute("aria-describedby", current.id);
     const frame = el("figure", art, el("figcaption", previewLabel, current));
@@ -44,25 +55,30 @@ export function growthViewer(seed: string, name: string, stage: Stage | null) {
     const heading = el("div", title, close);
     heading.className = "growth-heading";
 
-    const choices = el("fieldset", el("legend", "Preview a stage"));
-    for (const step of stages) {
-      const radio = el("input");
-      radio.type = "radio";
-      radio.name = "growth-stage";
-      radio.checked = step === initial;
-      radio.autofocus = radio.checked;
-      const thumb = creaturePortrait(seed, step).canvas;
-      thumb.setAttribute("aria-hidden", "true");
-      radio.onchange = () => {
-        art.replaceChildren(creaturePortrait(seed, step).canvas);
-        previewLabel.textContent = label(step);
-        current.textContent = stage === step ? "Current form" : reading;
-      };
-      choices.append(el("label", radio, thumb, el("span", stageLabels[step])));
+    dialog.append(heading, frame);
+    if (stage === null) {
+      close.autofocus = true;
+    } else {
+      const choices = el("fieldset", el("legend", "Preview a stage"));
+      for (const step of stagesThroughNext(stage)) {
+        const next = step > stage;
+        const label = next ? "Next: " + stageLabels[step] : stageLabels[step];
+        const radio = el("input");
+        radio.type = "radio";
+        radio.name = "growth-stage";
+        radio.checked = step === stage;
+        radio.autofocus = radio.checked;
+        radio.onchange = () => {
+          art.replaceChildren(previewPortrait(seed, step, next));
+          previewLabel.textContent = step < stage ? label + " preview" : label;
+          current.textContent = step === stage ? "Current form" : "Currently " + stageLabels[stage].toLowerCase();
+        };
+        choices.append(el("label", radio, previewPortrait(seed, step, next), el("span", label)));
+      }
+      dialog.append(choices);
     }
 
-    dialog.append(heading, frame, choices,
-      el("p", "Creatures can grow as their repositories age and gain commits."));
+    dialog.append(el("p", "Creatures can grow as their repositories age and gain commits."));
     container.append(dialog);
     dialog.showModal();
   };
