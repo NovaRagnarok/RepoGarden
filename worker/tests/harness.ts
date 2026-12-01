@@ -171,7 +171,7 @@ export async function fixture(
       response.headers.get("cache-control"),
       path.startsWith("/v1/")
         ? "no-store, no-transform"
-        : path.endsWith("/banner.png") && response.status < 400
+        : (path.endsWith("/banner.png") || path.endsWith("/badge.png")) && response.status < 400
           ? "no-cache, must-revalidate, no-transform"
           : "no-store",
     );
