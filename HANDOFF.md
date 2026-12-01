@@ -46,6 +46,13 @@ The website connects selected personal GitHub repositories to the existing garde
   reading it shows the grown form. At deploy all 22 residents were still
   unread, and readings fill in over the next syncs (four repositories per
   sync). The terminal keeps its local invaders. No level-up run is active.
+- Three additions are live since 2026-12-01 at c98a798. Owners can copy a
+  README badge for any creature in their public garden (#142): a 96x96 PNG of
+  its current form with its generated name, which goes blank when the creature
+  leaves public view. The meadow's weather follows how many creatures are
+  active, with snow in December (#143). Visitors can open "See growth stages" on
+  a public garden (#144) to see the forms a creature has reached plus one dim
+  silhouette of its next stage. Later forms stay hidden by owner decision.
 - Sign-up is open to any personal GitHub account (#127), live and verified on
   2026-11-29. Invites no longer gate anything. A total-gardens cap (50 by
   default, operator `garden-cap` API) and the world mode switch are the brake.
