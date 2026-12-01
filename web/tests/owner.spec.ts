@@ -119,3 +119,29 @@ test("a stale owner page cannot claim a newer stage and reduced motion announces
   await expect(page.locator(".evolution-sparks")).toHaveCount(0);
   expect(requests).toEqual([2, 4]);
 });
+
+test("a garden opened in a background tab claims and announces growth once shown (main.ts re-renders on visibility)", async ({ page, world }) => {
+  let unseen: Stage | null = 2;
+  garden(world, () => [{ seed, state: "public", stage: 2, unseenStage: unseen }]);
+  world.on(claim, () => {
+    const acknowledged = unseen === 2;
+    if (acknowledged) unseen = null;
+    return { body: { acknowledged } };
+  });
+  await page.addInitScript(() => {
+    let hidden = true;
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => hidden ? "hidden" : "visible" });
+    (window as unknown as { show: () => void }).show = () => {
+      hidden = false;
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+  });
+  await page.goto(ownerUrl);
+  await expect(page.locator(".habitat-stage").getByRole("button", { name })).toBeVisible();
+  await expect(page.getByRole("log")).toBeEmpty();
+  expect(world.calls.filter(r => r.method() === "POST")).toHaveLength(0);
+  await page.evaluate(() => (window as unknown as { show: () => void }).show());
+  await expect(page.getByText(announcement("young"), { exact: true })).toBeVisible();
+  expect(world.calls.filter(r => r.method() === "POST")).toHaveLength(1);
+});
