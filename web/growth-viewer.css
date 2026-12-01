@@ -1,0 +1,69 @@
+.habitat-card:has(> .growth-entry) {
+  --card-width: min(19rem, 100% - 2 * var(--space-4));
+}
+.growth-entry { display: inline-block; }
+.habitat-card a + .growth-entry { margin-inline-start: var(--space-3); }
+.growth-entry > button { margin-block: var(--space-1); }
+
+.growth-viewer {
+  width: min(27rem, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  padding: var(--space-4);
+  border: 2px solid var(--edge);
+  background: var(--plate);
+  color: var(--ink);
+  box-shadow: inset 0 -3px var(--lip), 4px 4px var(--edge);
+}
+.growth-viewer::backdrop { background: rgb(27 41 29 / 54%); }
+.growth-heading, .growth-viewer figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+}
+.growth-heading h2 { font-size: 24px; line-height: 1.1; }
+.growth-heading h2 + p { margin-top: var(--space-1); }
+.growth-heading button { flex: none; margin: 0; }
+.growth-viewer figure {
+  margin: var(--space-4) 0;
+  border: 1px solid var(--edge);
+  background: linear-gradient(to bottom, #dce8c9, #dce8c9 calc(100% - 58px), #c5d3ab 0);
+}
+.growth-viewer figure canvas { display: block; margin: auto; width: 160px; height: 160px; }
+.growth-viewer figcaption {
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--rule);
+  background: var(--inset);
+  font-size: var(--type-small);
+}
+.growth-viewer figcaption strong { font: 650 20px/1.2 var(--heading-font); }
+.growth-viewer fieldset {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.growth-viewer legend { padding: 0 0 var(--space-2); font-weight: 700; }
+.growth-viewer fieldset + p { margin-top: var(--space-3); }
+.growth-viewer label {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding-bottom: var(--space-1);
+  border: 1px solid var(--rule);
+  font-size: var(--type-small);
+  cursor: pointer;
+}
+.growth-viewer label canvas { display: block; width: 64px; max-width: 100%; height: auto; }
+.growth-viewer label:has(:checked) { background: var(--inset); box-shadow: inset 0 -3px var(--accent); }
+.growth-viewer label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.growth-viewer input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}

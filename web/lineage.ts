@@ -2,7 +2,7 @@ import type { Stage } from "../src/world/http";
 import { creaturePortrait } from "./creature-art";
 import { el } from "./ui";
 
-const stages = [1, 2, 3, 4] as const;
+export const stages = [1, 2, 3, 4] as const;
 export const stageLabels = { 1: "Newborn", 2: "Young", 3: "Grown", 4: "Elder" };
 
 export function lineage(seed: string, stage: Stage | null) {

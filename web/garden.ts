@@ -2,6 +2,7 @@ import { ContractError, worldName } from "../src/world";
 import type { ResponseBody } from "../src/world";
 import { isClosedError, request, type Mode } from "./api";
 import { habitat } from "./habitat";
+import { growthViewer } from "./growth-viewer";
 import { signIn } from "./owner";
 import { moderation, pickCreature, wave } from "./social";
 import { action, banner, el, gardenTitle, link, note } from "./ui";
@@ -9,6 +10,10 @@ import { action, banner, el, gardenTitle, link, note } from "./ui";
 type Garden = ResponseBody<"GET /v1/gardens/:G">;
 
 type Guest = Pick<ResponseBody<"GET /v1/me">["inventory"][number], "seed" | "stage">;
+
+function gardenCreature({ seed, stage }: Guest, name = worldName(seed)) {
+  return { seed, stage, name, detail: () => growthViewer(seed, name, stage) };
+}
 
 function visitorControls(garden: Garden, mode: Mode, bring: (guest: Guest, host: string, gardenId: string) => void) {
   const controls = el("div");
@@ -63,16 +68,14 @@ export async function gardenPage(id: string) {
   if (data.gardenId !== id) throw new ContractError("not_found");
   if (mode === "closed") throw new ContractError("closed");
   const creatures = data.creatures.map(creature => ({
-    seed: creature.seed,
-    name: creature.name ?? worldName(creature.seed),
+    ...gardenCreature(creature, creature.name ?? undefined),
     mood: creature.mood,
-    stage: creature.stage,
     github: creature.name ? "/v1/gardens/" + id + "/links/" + creature.seed : undefined,
   }));
   const scene = habitat(creatures, { label: "Garden habitat" });
   const controls = visitorControls(data, mode, (guest, host, gardenId) => {
     scene.setResidents(
-      [...creatures, { ...guest, name: worldName(guest.seed), gardenId, state: "visiting", status: "Visiting" }],
+      [...creatures, { ...gardenCreature(guest), gardenId, state: "visiting", status: "Visiting" }],
       [{ seeds: [guest.seed, host] }],
     );
   });
