@@ -64,7 +64,7 @@
     "test": "node --import tsx --test --test-concurrency=1 src/__tests__/*.test.ts src/__tests__/*.test.tsx",
     "observe:tui": "./scripts/tui-observe.sh",
     "gen:site-creatures": "tsx scripts/gen-site-creatures.ts",
-    "world:typecheck": "tsc --noEmit -p web/tsconfig.json && tsc --noEmit -p worker/tsconfig.json",
+    "world:typecheck": "tsc -p tsconfig.creature-sprite.json && tsc --noEmit -p web/tsconfig.json && tsc --noEmit -p worker/tsconfig.json",
     "world:build": "vite build --config web/vite.config.ts && cd worker && wrangler deploy --dry-run --config wrangler.jsonc --outdir ../.world/worker",
     "world:dev": "pnpm world:build && wrangler d1 migrations apply DB --local --config worker/wrangler.jsonc && wrangler dev --local --config worker/wrangler.jsonc",
     "world:test:contract": "node --import tsx --test tests/world/contract/*.test.ts",
