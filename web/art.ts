@@ -1,3 +1,5 @@
+import type { Weather } from "./weather";
+
 const ink = {
   d: "#3a5b3a", g: "#598048", l: "#a1bd6a", b: "#805a3b", t: "#c19158",
   w: "#5c9c9b", h: "#a2d1b4", a: "#efb552", f: "#fff0a8", s: "#b6b78a"
@@ -49,13 +51,13 @@ export function landscape() {
 
 type Rect = (color: string, x: number, y: number, width: number, height: number) => void;
 
-function cloud(rect: Rect, x: number, y: number, width: number) {
+function cloud(rect: Rect, x: number, y: number, width: number, light = "#fffae3", shade = "#e8efcf") {
   for (const [offset, rise, span, height] of [
     [0.22, -6, 0.16, 6], [0.32, -9, 0.22, 9], [0.53, -5, 0.23, 5],
     [0.06, -3, 0.28, 3], [0.73, -2, 0.21, 2],
-  ]) rect("#fffae3", x + offset * width, y + rise, Math.ceil(span * width), height);
-  rect("#e8efcf", x, y, width, 2);
-  rect("#e8efcf", x + width * 0.14, y + 4, Math.floor(width * 0.70), 1);
+  ]) rect(light, x + offset * width, y + rise, Math.ceil(span * width), height);
+  rect(shade, x, y, width, 2);
+  rect(shade, x + width * 0.14, y + 4, Math.floor(width * 0.70), 1);
 }
 
 function sunDisc(rect: Rect, x: number, y: number, radius: number, color: string) {
@@ -65,9 +67,16 @@ function sunDisc(rect: Rect, x: number, y: number, radius: number, color: string
   }
 }
 
-function paintSky(rect: Rect, width: number, depth: number) {
-  rect("#73c4ce", 0, 0, width, depth);
-  for (const [level, color] of [[0.26, "#8cd2d1"], [0.58, "#ace1d8"], [0.83, "#cdeadc"]] as const) {
+const skyBands = {
+  sunny: ["#73c4ce", "#8cd2d1", "#ace1d8", "#cdeadc"],
+  cloudy: ["#91c6ce", "#acd5d4", "#c5e2d9", "#d9eadc"],
+  drizzle: ["#8daebd", "#a1bdc8", "#b4cfd0", "#cde0d6"],
+};
+
+function paintSky(rect: Rect, width: number, depth: number, sky: Weather["sky"]) {
+  const [zenith, upper, middle, low] = skyBands[sky];
+  rect(zenith, 0, 0, width, depth);
+  for (const [level, color] of [[0.26, upper], [0.58, middle], [0.83, low]] as const) {
     for (let x = 0; x < width; x += 9) {
       const y = Math.round(depth * level + 2 * Math.sin(x / 19 + level * 6));
       rect(color, x, y, 9, depth - y);
@@ -77,11 +86,20 @@ function paintSky(rect: Rect, width: number, depth: number) {
   const sunX = Math.round(width * 0.73);
   const sunY = Math.round(depth * 0.4);
   const radius = Math.min(14, Math.floor(depth / 5));
-  sunDisc(rect, sunX, sunY, radius + 2, "#f5d58a");
-  sunDisc(rect, sunX, sunY, radius, "#fff2af");
-  cloud(rect, width * 0.08, depth * 0.45, Math.floor(width * 0.27));
-  cloud(rect, width * 0.32, depth * 0.73, Math.floor(width * 0.18));
-  cloud(rect, width * 0.82, depth * 0.59, Math.floor(width * 0.15));
+  if (sky !== "drizzle") {
+    sunDisc(rect, sunX, sunY, radius + 2, "#f5d58a");
+    sunDisc(rect, sunX, sunY, radius, "#fff2af");
+  }
+  const rain = sky === "drizzle";
+  const light = rain ? "#d3dfd8" : "#fffae3";
+  const shade = rain ? "#aabfc2" : "#e8efcf";
+  cloud(rect, width * 0.08, depth * 0.45, Math.floor(width * 0.27), light, shade);
+  cloud(rect, width * 0.32, depth * 0.73, Math.floor(width * 0.18), light, shade);
+  cloud(rect, width * 0.82, depth * 0.59, Math.floor(width * 0.15), light, shade);
+  if (sky !== "sunny") {
+    cloud(rect, width * 0.58, sunY + 4, Math.floor(width * 0.27), light, shade);
+    cloud(rect, -width * 0.06, depth * 0.72, Math.floor(width * 0.21), light, shade);
+  }
 }
 
 const grass = "#688648";
@@ -112,7 +130,7 @@ function lightField(ctx: CanvasRenderingContext2D, rect: Rect, width: number, he
   }
 }
 
-export function paintLandscape(canvas: HTMLCanvasElement, width: number, height: number, inset: number) {
+export function paintLandscape(canvas: HTMLCanvasElement, width: number, height: number, inset: number, weather?: Weather) {
   canvas.width = width;
   canvas.height = height + inset;
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
@@ -120,7 +138,7 @@ export function paintLandscape(canvas: HTMLCanvasElement, width: number, height:
     ctx.fillStyle = color;
     ctx.fillRect(Math.round(x), Math.round(y), w, h);
   };
-  paintSky(skyRect, width, inset + 18);
+  paintSky(skyRect, width, inset + 18, weather?.sky ?? "sunny");
 
   const rect: Rect = (color, x, y, w, h) => skyRect(color, x, y + inset, w, h);
   rect("#cdeadc", 0, 18, width, 2);
@@ -140,6 +158,12 @@ export function paintLandscape(canvas: HTMLCanvasElement, width: number, height:
   for (let x = 0; x < width; x += 12) {
     const shore = Math.round(37 + 5 * Math.sin(x / 29));
     rect(grass, x, shore, 12, 43 - shore);
+    if (weather?.snow) {
+      const drift = Math.round(7 + 5 * Math.sin(x / 43));
+      rect("#d0e4da", x, shore, drift, 2);
+      rect("#f3f5e7", x, shore - 1, drift, 1);
+      if (drift > 9) rect("#e6efe1", x + 2, shore - 2, drift - 4, 1);
+    }
     const bankTop = height - Math.round(15 + 5 * Math.sin(x / 21));
     rect(bank, x, bankTop, 12, height - bankTop);
   }
@@ -157,4 +181,56 @@ export function paintLandscape(canvas: HTMLCanvasElement, width: number, height:
     if (i % 5 === 0) rect("#a1bd6a", x + 2, y - 1, 1, 1);
   }
   lightField(ctx, rect, width, height, inset);
+  if (weather?.sky === "drizzle" && !weather.snow) {
+    const count = Math.min(32, Math.ceil(width / 17));
+    for (let i = 0; i < count; i++) {
+      const seed = Math.imul(i + 1, 2654435761) >>> 0;
+      const x = Math.floor((i + (seed & 255) / 256) * width / count);
+      const y = 48 + (seed >>> 8) % (height - 68);
+      rect("#addac8", x - 1, y, i % 3 === 0 ? 3 : 2, 1);
+      if (i % 3 === 0) rect("#e2f2db", x, y - 1, 1, 1);
+    }
+  }
+}
+
+// A separate, shallow canvas lets drops move without repainting the terrain.
+export class Precipitation {
+  readonly canvas = document.createElement("canvas");
+  private ctx = this.canvas.getContext("2d")!;
+  private lastStep = -1;
+
+  constructor(private snow: boolean) {
+    this.canvas.className = "precipitation";
+    this.canvas.setAttribute("aria-hidden", "true");
+  }
+
+  resize(width: number, height: number, scale: number) {
+    this.canvas.width = width;
+    this.canvas.height = height;
+    this.canvas.style.width = `${width * scale}px`;
+    this.lastStep = -1;
+  }
+
+  draw(time: number) {
+    const step = Math.floor(time / (this.snow ? 120 : 80));
+    if (step === this.lastStep) return;
+    this.lastStep = step;
+    const { width, height } = this.canvas;
+    const count = Math.min(40, Math.ceil(width / 9));
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = this.snow ? "#f1f5e8" : "#d2e5df";
+    for (let i = 0; i < count; i++) {
+      const seed = Math.imul(i + 1, 2654435761) >>> 0;
+      const y = ((seed >>> 8) + step * (this.snow ? 1 + i % 2 : 3 + i % 3)) % height;
+      const drift = this.snow ? Math.round(3 * Math.sin(y / 12 + i)) : -Math.floor(y / 5);
+      const x = ((seed % width) + drift + width) % width;
+      ctx.fillRect(x, y, 1, this.snow ? 1 : 2);
+      if (!this.snow) ctx.fillRect(x + 1, y - 1, 1, 1);
+      else if (i % 4 === 0) {
+        ctx.fillRect(x - 1, y, 3, 1);
+        ctx.fillRect(x, y - 1, 1, 3);
+      }
+    }
+  }
 }

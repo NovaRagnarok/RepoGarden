@@ -1,5 +1,5 @@
 import type { ResponseBody, Stage } from "../../src/world/http";
-import { expect, home, test, type GardenFixture } from "./browser";
+import { expect, home, test, worldName, type GardenFixture } from "./browser";
 
 const seed = home.seed;
 const ownerUrl = "/owner";
@@ -8,15 +8,55 @@ const name = "Fern notes";
 const intro = "Your creatures have a new look.";
 const announcement = (stage: string) => name + " reached the " + stage + " stage.";
 
-function garden(world: GardenFixture, inventory: () => ResponseBody<"GET /v1/me">["inventory"]) {
+function garden(world: GardenFixture, inventory: () => ResponseBody<"GET /v1/me">["inventory"], publicGarden = false) {
   world.owners = true;
   world.on("GET /v1/me", () => ({ body: {
-    gardenId: home.gardenId, mode: "open", connected: true, retrying: false, publicGarden: false,
+    gardenId: home.gardenId, mode: "open", connected: true, retrying: false, publicGarden,
     settingsUrl: null, inventory: inventory(),
   } }));
   world.on("GET /v1/me/repository-names", { body: { available: true, names: [{ seed, name }] } });
   world.on("GET /v1/me/inbox", { body: { items: [], nextBefore: null } });
 }
+
+test("Copy badge embeds the selected public creature with its generated name and links to its garden", async ({ page, context, world }) => {
+  const hidden = "c".repeat(64);
+  const waiting = "d".repeat(64);
+  const inventory: ResponseBody<"GET /v1/me">["inventory"] = [
+    { seed, state: "public", stage: 2, unseenStage: null },
+    { seed: hidden, state: "hidden", stage: 3, unseenStage: null },
+    { seed: waiting, state: "waiting", stage: null, unseenStage: null },
+  ];
+  garden(world, () => inventory, true);
+  world.on("GET /g/" + home.gardenId + "/banner.png", { body: "" });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(ownerUrl);
+  const stage = page.locator(".habitat-stage");
+  const copy = page.getByRole("button", { name: "Copy badge" });
+  await stage.getByRole("button", { name, exact: true }).focus();
+  await copy.click();
+  await expect(page.getByRole("status").filter({ hasText: "Markdown copied." })).toBeInViewport({ ratio: 0.95 });
+  const gardenUrl = new URL("/g/" + home.gardenId, page.url()).href;
+  const markdown = `[![${worldName(seed)}](${gardenUrl}/${seed}/badge.png)](${gardenUrl})`;
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(markdown);
+  if (process.env.WORLD_BADGE_SHOTS)
+    await stage.screenshot({ path: process.env.WORLD_BADGE_SHOTS + "/owner-copy-badge.png" });
+
+  await page.evaluate(() => { Object.defineProperty(navigator, "clipboard", { value: undefined }); });
+  await copy.click();
+  const manual = page.getByRole("textbox", { name: "Copy the selected Markdown." });
+  await expect(manual).toBeFocused();
+  await expect(manual).toHaveValue(markdown);
+  expect(await manual.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe(markdown);
+  for (const other of [hidden, waiting]) {
+    await stage.getByRole("button", { name: worldName(other), exact: true }).focus();
+    await expect(copy).toHaveCount(0);
+  }
+  garden(world, () => inventory);
+  await page.reload();
+  await stage.getByRole("button", { name, exact: true }).focus();
+  await expect(copy).toHaveCount(0);
+});
 
 test("first classification is quiet and the introduction is remembered across reloads", async ({ page, world }) => {
   let stage: Stage | null = null;

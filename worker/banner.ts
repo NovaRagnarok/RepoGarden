@@ -1,6 +1,7 @@
 import { gardenName } from "../src/world/identity";
 import { CREATURE_SPRITE_SIZE, creatureSprite, GENERATOR_VERSION } from "../src/world/creature-sprite";
 import type { Stage } from "../src/world/http";
+import { encodePng, servePng } from "./png";
 import glyphs from "./banner-glyphs.json";
 import { publicGardenVisibility, type Context } from "./context";
 import { joinCreatureStage } from "./inventory";
@@ -12,8 +13,6 @@ const width = 640;
 const height = 96;
 const scale = 2;
 const maxResidents = 6;
-const cacheLimit = 32;
-const cacheControl = "no-cache, must-revalidate, no-transform";
 
 const domain = "repogarden.clevercat.app";
 type Resident = { seed: string; stage: Stage };
@@ -123,70 +122,8 @@ function raster(portrait: Portrait | null) {
   return scanlines;
 }
 
-const signature = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
-function chunk(type: string, payload: Uint8Array) {
-  const bytes = new Uint8Array(payload.length + 12);
-  const view = new DataView(bytes.buffer);
-  view.setUint32(0, payload.length);
-  bytes.set(new TextEncoder().encode(type), 4);
-  bytes.set(payload, 8);
-  let crc = 0xffffffff;
-  for (const value of bytes.subarray(4, -4)) {
-    crc ^= value;
-    for (let bit = 0; bit < 8; bit++)
-      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
-  }
-  view.setUint32(bytes.length - 4, ~crc);
-  return bytes;
-}
-
-export async function encodeBanner(portrait: Portrait | null) {
-  const header = new Uint8Array(13);
-  const view = new DataView(header.buffer);
-  view.setUint32(0, width);
-  view.setUint32(4, height);
-  header.set([8, 2], 8); // 8-bit RGB
-  const compressed = await new Response(
-    new Blob([raster(portrait)]).stream().pipeThrough(new CompressionStream("deflate")),
-  ).arrayBuffer();
-  const parts = [
-    signature,
-    chunk("IHDR", header),
-    chunk("IDAT", new Uint8Array(compressed)),
-    chunk("IEND", new Uint8Array()),
-  ];
-  const bytes = new Uint8Array(parts.reduce((size, part) => size + part.length, 0));
-  let offset = 0;
-  for (const part of parts) {
-    bytes.set(part, offset);
-    offset += part.length;
-  }
-  return bytes;
-}
-
-type Encoded = { bytes: Awaited<ReturnType<typeof encodeBanner>>; etag: string };
-const cache = new Map<string, Encoded>();
-
-function cached(key: string) {
-  const image = cache.get(key);
-  if (!image) return;
-  cache.delete(key);
-  cache.set(key, image);
-  return image;
-}
-
-async function digest(bytes: BufferSource) {
-  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  return Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join("");
-}
-
-async function render(key: string, portrait: Portrait | null) {
-  const bytes = await encodeBanner(portrait);
-  const [projectionHash, byteHash] = await Promise.all([digest(new TextEncoder().encode(key)), digest(bytes)]);
-  const etag = `"${projectionHash}.${byteHash}"`;
-  cache.delete(key);
-  cache.set(key, { bytes, etag });
-  if (cache.size > cacheLimit) cache.delete(cache.keys().next().value!);
+export function encodeBanner(portrait: Portrait | null) {
+  return encodePng(width, height, 2, raster(portrait));
 }
 
 async function roster(c: Context, garden: string) {
@@ -203,31 +140,12 @@ async function roster(c: Context, garden: string) {
   return results.length ? results.flatMap(({ seed, stage }) => seed === null ? [] : [{ seed, stage: stage ?? 3 }]) : null;
 }
 
-export async function gardenBanner(c: Context, garden: string) {
-  for (;;) {
+export function gardenBanner(c: Context, garden: string) {
+  return servePng(c.req, async () => {
     const residents = await roster(c, garden);
     const key = residents === null
       ? "neutral"
       : [GENERATOR_VERSION, garden, ...residents.map(({ seed, stage }) => `${seed}:${stage}`)].join("/");
-    const image = cached(key);
-    if (!image) {
-      await render(key, residents === null ? null : { gardenId: garden, residents });
-      // Compression and hashing yield. Check the public projection again
-      // before using those bytes or honoring a validator.
-      continue;
-    }
-    const validators = c.req.headers.get("If-None-Match")?.split(",");
-    const unchanged = validators?.some(value => {
-      const tag = value.trim();
-      return tag === "*" || tag.replace(/^W\//, "") === image.etag;
-    });
-    return new Response(unchanged ? null : image.bytes, {
-      status: unchanged ? 304 : 200,
-      headers: {
-        "Content-Type": "image/png",
-        "Cache-Control": cacheControl,
-        ETag: image.etag,
-      },
-    });
-  }
+    return { key, encode: () => encodeBanner(residents === null ? null : { gardenId: garden, residents }) };
+  });
 }

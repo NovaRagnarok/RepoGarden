@@ -1,4 +1,4 @@
-import { ContractError, worldName } from "../src/world";
+import { ContractError, utcDay, worldName } from "../src/world";
 import type { ResponseBody } from "../src/world";
 import { isClosedError, request, type Mode } from "./api";
 import { habitat } from "./habitat";
@@ -6,6 +6,7 @@ import { growthViewer } from "./growth-viewer";
 import { signIn } from "./owner";
 import { moderation, pickCreature, wave } from "./social";
 import { action, banner, el, gardenTitle, link, note } from "./ui";
+import { activeShare, weatherFor } from "./weather";
 
 type Garden = ResponseBody<"GET /v1/gardens/:G">;
 
@@ -72,7 +73,9 @@ export async function gardenPage(id: string) {
     mood: creature.mood,
     github: creature.name ? "/v1/gardens/" + id + "/links/" + creature.seed : undefined,
   }));
-  const scene = habitat(creatures, { label: "Garden habitat" });
+  const scene = habitat(creatures, {
+    label: "Garden habitat", weather: weatherFor(activeShare(creatures), utcDay(new Date())),
+  });
   const controls = visitorControls(data, mode, (guest, host, gardenId) => {
     scene.setResidents(
       [...creatures, { ...gardenCreature(guest), gardenId, state: "visiting", status: "Visiting" }],

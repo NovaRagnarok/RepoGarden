@@ -1,4 +1,5 @@
 import { signInMessage, signInMessages, WORLD_MODE_HEADER } from "../src/world/http";
+import { creatureBadge, creatureBadgePath } from "./badge";
 import { gardenBanner, gardenBannerPath } from "./banner";
 import { auth } from "./auth";
 import {
@@ -100,6 +101,8 @@ async function route(c: Context, ctx: ExecutionContext) {
     method = c.req.method;
   if (path === "/v1/admin/mode") return admin(c);
   if (method === "GET" && gardenBannerPath.test(path)) return gardenBanner(c, path.slice(3, 35));
+  const badge = method === "GET" && path.match(creatureBadgePath);
+  if (badge) return creatureBadge(c, badge[1], badge[2]);
   const day = await rollover(c);
   if (method === "POST" && path === "/webhooks/github") return webhook(c, ctx);
   if (path.startsWith("/v1/admin/")) return admin(c);
@@ -294,7 +297,8 @@ export default {
       response = json({ error: { code: "closed" } }, 503);
     }
     const result = new Response(response.body, response);
-    if (!gardenBannerPath.test(c.url.pathname) || result.headers.get("Content-Type") !== "image/png") {
+    const shareImage = gardenBannerPath.test(c.url.pathname) || creatureBadgePath.test(c.url.pathname);
+    if (!shareImage || result.headers.get("Content-Type") !== "image/png") {
       result.headers.set("Cache-Control", api ? "no-store, no-transform" : "no-store");
     }
     result.headers.set("X-Frame-Options", "DENY");
