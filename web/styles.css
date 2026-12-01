@@ -151,6 +151,7 @@ habitat-scene:has(> .scene-plate) {
 .habitat-stage { position: relative; isolation: isolate; overflow: clip; background: #4d6a3b; }
 .landscape, .habitat-prop, world-portrait canvas { display: block; }
 .landscape { height: auto; }
+.precipitation { position: absolute; top: 0; left: 0; pointer-events: none; }
 .habitat-prop, .habitat-actor {
   position: absolute;
   top: var(--scene-inset);
