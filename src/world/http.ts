@@ -38,11 +38,18 @@ export const isWorldMode = (v: unknown) => v === "open" || v === "read_only" || 
 export const isGardenId = (v: unknown): v is string => typeof v === "string" && v.length === 32 && !/[^0-9a-f]/.test(v);
 const day = (v: unknown): v is string => typeof v === "string" && v.length === 10 &&
   /^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
-const manifest = shape({
+const manifestFields = {
   day, version: (v: unknown) => v === 1, bucket: uint, bucketCount: uint,
   residents: list(shape({ gardenId: isGardenId, seed: isSeed, mood: isMood, stage: nullableStage }), 48),
   warmPairs: list((v: unknown): v is [string, string] => Array.isArray(v) && v.length === 2 && v.every(isSeed))
+};
+const clearing = shape(manifestFields);
+const multiClearing = shape({
+  ...manifestFields,
+  activeShare: (v: unknown): v is number | null => v === null || (typeof v === "number" && v >= 0 && v <= 1),
 });
+const manifest = (v: unknown): v is Output<typeof clearing> & { activeShare?: number | null } =>
+  clearing(v) || multiClearing(v);
 const modeBody = shape({ mode: isWorldMode });
 const gardenCap = shape({ gardenCap: isRepoId });
 const inventoryState = (v: unknown) => v === "public" || v === "waiting" || v === "hidden";

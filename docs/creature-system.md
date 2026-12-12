@@ -15,6 +15,11 @@ clearings grow down as the crowd grows. Reduced motion keeps creatures at
 home in the resting frame. The banner centres up to six resting creatures
 in seed order, using their opaque widths to decide what fits.
 
+On the owner page, select a creature in your public garden and choose **Copy
+badge** to get Markdown for a README. The badge links to your garden and shows
+the creature at its current stage. The image uses the creature’s generated name
+as its alt text. If the creature leaves the public garden, the image goes blank.
+
 A creature with no stored stage wears its grown form and reads as
 unclassified in the owner's detail. First classification is quiet.
 After a later advance, the owner garden claims that exact stage before

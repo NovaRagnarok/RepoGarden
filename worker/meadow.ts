@@ -114,7 +114,14 @@ export async function meadow(
   if (!/^\d+$/.test(raw) || !Number.isSafeInteger(bucket))
     fail("invalid_request");
   const [count, slots, warm] = await c.env.DB.batch<Record<string, unknown>>([
-    c.sql("SELECT manifest_day,manifest_bucket_count FROM settings WHERE id=1"),
+    c.sql(
+      `SELECT manifest_day, manifest_bucket_count,
+       CASE WHEN manifest_bucket_count > 1 THEN (
+         SELECT avg(m.mood = 'active') FROM manifest_members m
+         WHERE m.day = manifest_day AND m.mood != 'unknown' AND ${visible("m.garden_id", "?1")}
+       ) END AS active_share FROM settings WHERE id=1`,
+      viewer,
+    ),
     c.sql(
       `SELECT m.garden_id gardenId,m.seed,m.mood,maturity.stage
        FROM manifest_members m ${joinCreatureStage("m.seed")}
@@ -139,6 +146,7 @@ export async function meadow(
     day,
     bucket,
     bucketCount,
+    ...(bucketCount > 1 ? { activeShare: active.active_share } : {}),
     version: 1,
     residents: slots.results,
     warmPairs: warm.results
