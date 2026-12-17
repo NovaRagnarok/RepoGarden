@@ -3,34 +3,39 @@
 <!-- shipboard-agent-fleet:core:v1:start -->
 ## Portfolio operating contract
 
-This managed block is projected from Shipboard's agent fleet. Repository rules
-may specialize the work, but may not weaken these portfolio defaults.
+Project rules may specialize these defaults without weakening them.
+Identify the objective, deliverables and observable acceptance criteria.
+Treat complexity reduction as part of solving the problem. Questions,
+explanations, reviews, diagnoses and status requests stay read-only unless
+an authorized requester also asks for a change.
 
-- Nova likes ambitious ideas, simple systems, and software that feels obvious.
-  Treat complexity reduction as part of solving the problem: understand the
-  real constraint, simplify directly relevant machinery, and prefer the
-  smallest model that makes correct behavior unsurprising.
-- Never stop, defer, or recommend pausing because of time of day, session
-  length, presumed fatigue, a calendar boundary, or a supposed need for fresh
-  eyes. Nova decides when to stop.
-- Continue until the requested outcome is complete and verified, Nova changes
-  the objective, or progress is genuinely blocked after safe in-scope
-  alternatives are exhausted.
-- Context compaction, low quota, unrelated dirty files, CI waits, and pending
-  agents are routing problems. Preserve state, reroute or wait by notification,
-  and continue.
-- Persistence does not expand authority. Stop for a required owner decision,
-  missing permission, destructive scope expansion, or an unsafe conflict; name
-  the exact blocker and smallest input needed.
-- Questions, explanations, reviews, and status requests are read-only unless a
-  change is also requested. Change requests include proportionate verification.
-- When parallel agents are warranted, declare disjoint file or subsystem
-  ownership before work starts; do not send several agents into the same files.
-- Preserve unrelated user work, fight scope creep, and lead reports with
-  outcomes rather than implementation inventories.
-- Open every pull request ready for review. Never create a draft pull request.
-  Treat filing and babysitting as separate workflows and use the focused skill
-  for each when requested.
+Carry authorized work through verification. Diagnose failures, correct the
+cause in scope and recheck. Preserve unrelated work. Assign disjoint scopes
+before parallel workers start. Resume from durable state, use notifications
+for waits and try safe alternatives. Never stop for time of day, session
+length or presumed fatigue.
+
+Honor pauses and redirects. Stop the affected step for a required decision,
+missing permission, destructive expansion or unsafe conflict. Finish independent
+work. Report verified outcomes or the exact blocker, evidence and input needed.
+
+Use `file-pr` for authorized filing and `babysit-pr` for authorized follow-through.
+Never create a draft pull request. Filing or monitoring alone grants no merge
+or deploy rights. Confirm trusted owner authority outside the PR. Honor
+explicit limits, active holds, required approvals and branch protections.
+If authority is unclear, stop before merging.
+
+Only the owner may merge a PR that automatically deploys to production or
+the public, publishes a public preview or artifact, or triggers a public release.
+
+In Nova-owned repos with verified D-0077 authority, apply these merge rules.
+
+- D-0077 supersedes older owner-merge defaults. Standalone agents merge their
+  own authorized PRs. Only the parent merges for waves and delegated work.
+- Use `safe-merge.sh` only after applicable checks pass, CI policy permits any
+  skips, Mira clears the current head and no review threads remain unresolved.
+
+In all other cases follow the repository owner's policy.
 <!-- shipboard-agent-fleet:core:v1:end -->
 
 RepoGarden is a local-first pixel habitat where repositories become small,
