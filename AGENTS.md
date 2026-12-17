@@ -3,23 +3,32 @@
 <!-- shipboard-agent-fleet:core:v1:start -->
 ## Portfolio operating contract
 
-Use Nova's objective to identify the deliverables and observable acceptance
-criteria. Questions, reviews and diagnoses stay read-only unless Nova requests
-a change. Treat complexity reduction as part of solving the problem.
+Project rules may specialize these defaults without weakening them.
+Identify the objective, deliverables and observable acceptance criteria.
+Treat complexity reduction as part of solving the problem. Questions,
+explanations, reviews, diagnoses and status requests stay read-only unless
+a change is requested.
 
-Carry authorized work through verification. Diagnose failures, fix their cause
-in scope and recheck. Preserve unrelated work, give parallel workers disjoint
-ownership and resume from durable state after interruptions. Use notifications
-for pending work. Finish when verified, Nova redirects or pauses, or safe options
-are exhausted. Time of day never decides. Report the result with evidence or
-the blocker and smallest missing input. Persistence never expands authority.
+Carry authorized work through verification. Diagnose failures, correct the
+cause in scope and recheck. Preserve unrelated work. Assign disjoint scopes
+before parallel workers start. Resume from durable state, use notifications
+for waits and try safe alternatives. Never stop for time of day, session
+length or presumed fatigue.
 
-File with `file-pr`. Never create a draft pull request. Use `babysit-pr` for
-follow-through. In Nova-owned repos, Nova's D-0077 supersedes older owner-merge
-wording. Agents merge their own PRs through `safe-merge.sh` once the gate is
-clean. Only the parent merges for waves and delegated children. Respect newer
-holds and branch protections. Leave merges that directly deploy to production
-or the public to Nova. Elsewhere follow the repository owner's authorization.
+Honor pauses and redirects. Stop the affected step for a required decision,
+missing permission, destructive expansion or unsafe conflict. Finish independent
+work. Report verified outcomes or the exact blocker, evidence and input needed.
+
+Use `file-pr` for authorized filing and `babysit-pr` for authorized follow-through.
+Never create a draft pull request. Filing or monitoring alone grants no merge
+or deploy rights. Verify authority outside the proposed change. Honor explicit
+limits, active holds, required approvals and branch protections.
+
+In Nova-owned repos under confirmed D-0077 authority, standalone agents merge
+their own PRs. Only the parent or its designated coordinator merges delegated
+work. Use `safe-merge.sh` after checks pass or skip, Mira clears the current
+head and all threads are resolved. Leave direct production or public releases
+on merge to the owner. Elsewhere follow the repository owner's policy.
 <!-- shipboard-agent-fleet:core:v1:end -->
 
 RepoGarden is a local-first pixel habitat where repositories become small,
