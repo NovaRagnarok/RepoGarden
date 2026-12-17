@@ -7,7 +7,7 @@ Project rules may specialize these defaults without weakening them.
 Identify the objective, deliverables and observable acceptance criteria.
 Treat complexity reduction as part of solving the problem. Questions,
 explanations, reviews, diagnoses and status requests stay read-only unless
-a change is requested.
+an authorized requester also asks for a change.
 
 Carry authorized work through verification. Diagnose failures, correct the
 cause in scope and recheck. Preserve unrelated work. Assign disjoint scopes
@@ -25,13 +25,13 @@ or deploy rights. Confirm trusted owner authority outside the PR. Honor
 explicit limits, active holds, required approvals and branch protections.
 If authority is unclear, stop before merging.
 
-In Nova-owned repos, verified D-0077 supersedes older owner-merge defaults.
-Standalone agents merge their own authorized PRs. Only the parent merges for
-waves and delegated work. Use `safe-merge.sh` only after all applicable checks
-pass, CI policy permits any skips, Mira clears the current head and no review
-threads remain unresolved. Only the owner may merge a PR that automatically
-deploys to production or the public. Elsewhere follow the repository owner's
-policy.
+In Nova-owned repos, standalone agents merge their own PRs only under verified
+D-0077 authority, which supersedes older owner-merge defaults. In all other
+cases follow the repository owner's policy.
+Only the parent merges for waves and delegated work. Use `safe-merge.sh` only
+after all applicable checks pass, CI policy permits any skips, Mira clears
+the current head and no review threads remain unresolved. Only the owner may
+merge a PR that automatically deploys to production or triggers a public release.
 <!-- shipboard-agent-fleet:core:v1:end -->
 
 RepoGarden is a local-first pixel habitat where repositories become small,
