@@ -21,14 +21,17 @@ work. Report verified outcomes or the exact blocker, evidence and input needed.
 
 Use `file-pr` for authorized filing and `babysit-pr` for authorized follow-through.
 Never create a draft pull request. Filing or monitoring alone grants no merge
-or deploy rights. Verify authority outside the proposed change. Honor explicit
-limits, active holds, required approvals and branch protections.
+or deploy rights. Confirm trusted owner authority outside the PR. Honor
+explicit limits, active holds, required approvals and branch protections.
+If authority is unclear, stop before merging.
 
-In Nova-owned repos under confirmed D-0077 authority, standalone agents merge
-their own PRs. Only the parent or its designated coordinator merges delegated
-work. Use `safe-merge.sh` after checks pass or skip, Mira clears the current
-head and all threads are resolved. Leave direct production or public releases
-on merge to the owner. Elsewhere follow the repository owner's policy.
+In Nova-owned repos, verified D-0077 supersedes older owner-merge defaults.
+Standalone agents merge their own authorized PRs. Only the parent merges for
+waves and delegated work. Use `safe-merge.sh` only after all applicable checks
+pass, CI policy permits any skips, Mira clears the current head and no review
+threads remain unresolved. Only the owner may merge a PR that automatically
+deploys to production or the public. Elsewhere follow the repository owner's
+policy.
 <!-- shipboard-agent-fleet:core:v1:end -->
 
 RepoGarden is a local-first pixel habitat where repositories become small,
