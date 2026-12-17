@@ -25,13 +25,17 @@ or deploy rights. Confirm trusted owner authority outside the PR. Honor
 explicit limits, active holds, required approvals and branch protections.
 If authority is unclear, stop before merging.
 
-In Nova-owned repos, standalone agents merge their own PRs only under verified
-D-0077 authority, which supersedes older owner-merge defaults. In all other
-cases follow the repository owner's policy.
-Only the parent merges for waves and delegated work. Use `safe-merge.sh` only
-after all applicable checks pass, CI policy permits any skips, Mira clears
-the current head and no review threads remain unresolved. Only the owner may
-merge a PR that automatically deploys to production or triggers a public release.
+Only the owner may merge a PR that automatically deploys to production or
+the public, publishes a public preview or artifact, or triggers a public release.
+
+In Nova-owned repos with verified D-0077 authority, apply these merge rules.
+
+- D-0077 supersedes older owner-merge defaults. Standalone agents merge their
+  own authorized PRs. Only the parent merges for waves and delegated work.
+- Use `safe-merge.sh` only after applicable checks pass, CI policy permits any
+  skips, Mira clears the current head and no review threads remain unresolved.
+
+In all other cases follow the repository owner's policy.
 <!-- shipboard-agent-fleet:core:v1:end -->
 
 RepoGarden is a local-first pixel habitat where repositories become small,
