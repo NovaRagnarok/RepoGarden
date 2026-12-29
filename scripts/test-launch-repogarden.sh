@@ -23,6 +23,14 @@ launch() {
 }
 cp "$fixture/shim" "$fixture/24/pnpm"
 [[ "$(launch)" == "24 dev" ]]
+# An installed shim can fail to resolve pnpm for this project.
+printf '%s\n' '#!/bin/sh' 'exit 42' > "$fixture/26/pnpm"
+chmod +x "$fixture/26/pnpm"
+[[ "$(launch)" == "24 dev" ]]
+# A working pnpm with a failing app must propagate the failure, not retry.
+printf '%s\n' '#!/bin/sh' 'if [ "$1" = --version ]; then exit 0; fi' 'exit 37' > "$fixture/26/pnpm"
+if launch; then exit 1; else [[ $? == 37 ]]; fi
+rm "$fixture/26/pnpm"
 # A working Corepack can provision the preferred runtime before fallback.
 printf '%s\n' '#!/bin/sh' 'test "$1" = enable && /bin/cp "$NVM_DIR/shim" "$NVM_DIR/$VERSION/pnpm"' > "$fixture/26/corepack"
 chmod +x "$fixture/26/corepack"
