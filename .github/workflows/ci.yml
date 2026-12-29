@@ -20,6 +20,9 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: 'pnpm'
+      - name: Check launcher fallback
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '26.15.1'
+        run: bash scripts/test-launch-repogarden.sh
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test

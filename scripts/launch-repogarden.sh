@@ -5,11 +5,22 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 cd "$ROOT_DIR"
 
+# nvm installs global tools per runtime. Give each runtime its own chance
+# to provision the package manager pinned in package.json.
+provision_pnpm() {
+  if ! command -v pnpm >/dev/null 2>&1 && command -v corepack >/dev/null 2>&1; then
+    corepack enable >/dev/null 2>&1 || true
+  fi
+  command -v pnpm >/dev/null 2>&1
+}
+
 export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 if [ -s "$NVM_DIR/nvm.sh" ]; then
   # Windows-side launch uses a non-interactive shell, so load nvm explicitly.
   . "$NVM_DIR/nvm.sh"
-  nvm use --silent 26.15.1 >/dev/null 2>&1 || nvm use --silent 24 >/dev/null 2>&1 || true
+  if ! nvm use --silent 26.15.1 >/dev/null 2>&1 || ! provision_pnpm; then
+    nvm use --silent 24 >/dev/null 2>&1 || true
+  fi
 fi
 
 if ! command -v node >/dev/null 2>&1; then
@@ -23,15 +34,7 @@ if [ "$NODE_MAJOR" -lt 24 ]; then
   exit 1
 fi
 
-# Provision pnpm via corepack if it isn't already on PATH. The corepack
-# shim reads `packageManager` from
-# package.json, so this gives us the pinned pnpm version with no manual
-# `corepack enable` step from the user.
-if ! command -v pnpm >/dev/null 2>&1 && command -v corepack >/dev/null 2>&1; then
-  corepack enable >/dev/null 2>&1 || true
-fi
-
-if ! command -v pnpm >/dev/null 2>&1; then
+if ! provision_pnpm; then
   echo "pnpm is required to launch RepoGarden from source. Run 'corepack enable' once to provision the pinned version, then retry." >&2
   exit 1
 fi
