@@ -9,7 +9,7 @@ RepoGarden is a local-first habitat-first app. The constraints that shape every 
 
 ## Run the project
 
-This repo uses [pnpm](https://pnpm.io/) (pinned via `packageManager` in `package.json`). The simplest way to get the right version is via [Corepack](https://nodejs.org/api/corepack.html), which ships with Node:
+This repo uses [pnpm](https://pnpm.io/) (pinned via `packageManager` in `package.json`). Development uses Node 26.15.1 (see `.nvmrc`); Node 24 remains supported. Install [Corepack](https://github.com/nodejs/corepack) separately if it is not already available, then use it to select the pinned pnpm version:
 
 ```bash
 corepack enable
