@@ -8,6 +8,7 @@ cp "$(dirname "$0")/launch-repogarden.sh" "$fixture/scripts/"
 ln -s "$(command -v dirname)" "$fixture/bin/dirname"
 cat > "$fixture/nvm.sh" <<'NVM'
 nvm() {
+  if [[ "$3" == 24 && -e "$NVM_DIR/no-24" ]]; then return 1; fi
   export VERSION="${3%%.*}"
   export PATH="$NVM_DIR/$VERSION:$NVM_DIR/bin"
 }
@@ -27,6 +28,13 @@ cp "$fixture/shim" "$fixture/24/pnpm"
 printf '%s\n' '#!/bin/sh' 'exit 42' > "$fixture/26/pnpm"
 chmod +x "$fixture/26/pnpm"
 [[ "$(launch)" == "24 dev" ]]
+# A failed switch to 24 must leave a working starting runtime available.
+touch "$fixture/no-24"
+printf '%s\n' '#!/bin/sh' 'echo 25' > "$fixture/bin/node"
+printf '%s\n' '#!/bin/sh' 'echo "$(node -p process.versions.node) $1"' > "$fixture/bin/pnpm"
+chmod +x "$fixture/bin/node" "$fixture/bin/pnpm"
+[[ "$(launch)" == "25 dev" ]]
+rm "$fixture/no-24" "$fixture/bin/node" "$fixture/bin/pnpm"
 # A working pnpm with a failing app must propagate the failure, not retry.
 printf '%s\n' '#!/bin/sh' 'if [ "$1" = --version ]; then exit 0; fi' 'exit 37' > "$fixture/26/pnpm"
 if launch; then exit 1; else [[ $? == 37 ]]; fi
