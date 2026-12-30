@@ -52,7 +52,16 @@ jobs:
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm world:typecheck
-      - run: pnpm exec playwright install --with-deps chromium
+      # Keep browser provisioning on the last working runtime. Test the site on Node 26.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install Chromium
+        timeout-minutes: 10
+        run: pnpm exec playwright install --with-deps chromium
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.15.1'
       - run: pnpm world:test
       - uses: actions/upload-artifact@v4
         with:
