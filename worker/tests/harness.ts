@@ -152,6 +152,12 @@ export async function fixture(
     if (path.startsWith("/v1/")) {
       const header = response.headers.get(WORLD_MODE_HEADER);
       assert.ok(isWorldMode(header));
+      if (route && response.ok && response.status !== 204) {
+        assert.ok(
+          routes[route.route as Route].response(await response.clone().json()),
+          route.route,
+        );
+      }
       assert.equal(
         header,
         await (
@@ -160,12 +166,6 @@ export async function fixture(
           .prepare("SELECT mode FROM settings")
           .first("mode"),
       );
-      if (route && response.ok && response.status !== 204) {
-        assert.ok(
-          routes[route.route as Route].response(await response.clone().json()),
-          route.route,
-        );
-      }
     }
     assert.equal(
       response.headers.get("cache-control"),
