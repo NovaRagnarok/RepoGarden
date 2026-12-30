@@ -15,36 +15,49 @@ provision_pnpm() {
   pnpm --version >/dev/null 2>&1
 }
 
-pnpm_ready=false
-export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
-if [ -s "$NVM_DIR/nvm.sh" ]; then
-  # Windows-side launch uses a non-interactive shell, so load nvm explicitly.
-  starting_path="$PATH"
-  if ! command -v node >/dev/null 2>&1; then
-    starting_path=""
+unsupported_node=""
+supported_node=false
+try_runtime() {
+  local major
+  major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null)" || return 1
+  [[ "$major" =~ ^[0-9]+$ ]] || return 1
+  if (( major < 24 )); then
+    unsupported_node="$(node -v)"
+    return 1
   fi
-  . "$NVM_DIR/nvm.sh"
-  fallback_path="${starting_path:-$PATH}"
-  if nvm use --silent 26.15.1 >/dev/null 2>&1 && provision_pnpm; then
-    pnpm_ready=true
-  elif ! nvm use --silent 24 >/dev/null 2>&1; then
-    export PATH="$fallback_path"
+  supported_node=true
+  provision_pnpm
+}
+
+select_runtime() {
+  local incoming="$PATH" initialized version
+  export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+  if [ -s "$NVM_DIR/nvm.sh" ]; then
+    . "$NVM_DIR/nvm.sh"
+    initialized="$PATH"
+    for version in 26.15.1 24; do
+      if nvm use --silent "$version" >/dev/null 2>&1 && try_runtime; then
+        return 0
+      fi
+    done
+    # An incoming Node may be too old even when nvm loaded a usable default.
+    if [[ "$incoming" != "$initialized" ]]; then
+      export PATH="$incoming"
+      if try_runtime; then return 0; fi
+    fi
+    export PATH="$initialized"
   fi
-fi
+  try_runtime
+}
 
-if ! command -v node >/dev/null 2>&1; then
-  echo "node is required to launch RepoGarden." >&2
-  exit 1
-fi
-
-NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
-if [ "$NODE_MAJOR" -lt 24 ]; then
-  echo "RepoGarden requires Node 24+. Current node is $(node -v)." >&2
-  exit 1
-fi
-
-if [[ "$pnpm_ready" != true ]] && ! provision_pnpm; then
-  echo "pnpm is required to launch RepoGarden from source. Check that 'pnpm --version' works in the project directory." >&2
+if ! select_runtime; then
+  if [[ "$supported_node" == true ]]; then
+    echo "pnpm is required to launch RepoGarden from source. Check that 'pnpm --version' works in the project directory." >&2
+  elif [[ -n "$unsupported_node" ]]; then
+    echo "RepoGarden requires Node 24+. Current node is $unsupported_node." >&2
+  else
+    echo "node is required to launch RepoGarden." >&2
+  fi
   exit 1
 fi
 

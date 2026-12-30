@@ -43,6 +43,16 @@ mkdir "$fixture/default"
 mv "$fixture/bin/node" "$fixture/bin/pnpm" "$fixture/default/"
 touch "$fixture/no-26"
 [[ "$(launch)" == "25 dev" ]]
+# A Node on PATH can be too old or have a broken pnpm shim.
+cp "$fixture/default/pnpm" "$fixture/bin/pnpm"
+printf '%s\n' '#!/bin/sh' 'echo 22' > "$fixture/bin/node"
+chmod +x "$fixture/bin/node"
+[[ "$(launch)" == "25 dev" ]]
+printf '%s\n' '#!/bin/sh' 'echo 27' > "$fixture/bin/node"
+[[ "$(launch)" == "27 dev" ]]
+cp "$fixture/26/pnpm" "$fixture/bin/pnpm"
+[[ "$(launch)" == "25 dev" ]]
+rm "$fixture/bin/node" "$fixture/bin/pnpm"
 # A recognized but unsupported default must retain the version diagnostic.
 printf '%s\n' '#!/bin/sh' 'echo 22' > "$fixture/default/node"
 if launch 2>"$fixture/error"; then exit 1; fi
