@@ -7,7 +7,11 @@ mkdir -p "$fixture"/{scripts,node_modules,24,26,bin}
 cp "$(dirname "$0")/launch-repogarden.sh" "$fixture/scripts/"
 ln -s "$(command -v dirname)" "$fixture/bin/dirname"
 cat > "$fixture/nvm.sh" <<'NVM'
+if [[ -d "$NVM_DIR/default" ]]; then
+  export PATH="$NVM_DIR/default:$PATH"
+fi
 nvm() {
+  if [[ "$3" == 26.15.1 && -e "$NVM_DIR/no-26" ]]; then return 1; fi
   if [[ "$3" == 24 && -e "$NVM_DIR/no-24" ]]; then return 1; fi
   export VERSION="${3%%.*}"
   export PATH="$NVM_DIR/$VERSION:$NVM_DIR/bin"
@@ -34,7 +38,17 @@ printf '%s\n' '#!/bin/sh' 'echo 25' > "$fixture/bin/node"
 printf '%s\n' '#!/bin/sh' 'echo "$(node -p process.versions.node) $1"' > "$fixture/bin/pnpm"
 chmod +x "$fixture/bin/node" "$fixture/bin/pnpm"
 [[ "$(launch)" == "25 dev" ]]
-rm "$fixture/no-24" "$fixture/bin/node" "$fixture/bin/pnpm"
+# With no incoming Node, preserve the default loaded by nvm itself.
+mkdir "$fixture/default"
+mv "$fixture/bin/node" "$fixture/bin/pnpm" "$fixture/default/"
+touch "$fixture/no-26"
+[[ "$(launch)" == "25 dev" ]]
+# A recognized but unsupported default must retain the version diagnostic.
+printf '%s\n' '#!/bin/sh' 'echo 22' > "$fixture/default/node"
+if launch 2>"$fixture/error"; then exit 1; fi
+grep -Fq 'RepoGarden requires Node 24+. Current node is 22.' "$fixture/error"
+rm "$fixture/no-24" "$fixture/no-26" "$fixture/default/node" "$fixture/default/pnpm"
+rmdir "$fixture/default"
 # A working pnpm with a failing app must propagate the failure, not retry.
 printf '%s\n' '#!/bin/sh' 'if [ "$1" = --version ]; then exit 0; fi' 'exit 37' > "$fixture/26/pnpm"
 if launch; then exit 1; else [[ $? == 37 ]]; fi

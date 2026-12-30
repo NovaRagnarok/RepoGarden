@@ -16,15 +16,19 @@ provision_pnpm() {
 }
 
 pnpm_ready=false
-starting_path="$PATH"
 export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 if [ -s "$NVM_DIR/nvm.sh" ]; then
   # Windows-side launch uses a non-interactive shell, so load nvm explicitly.
+  starting_path="$PATH"
+  if ! command -v node >/dev/null 2>&1; then
+    starting_path=""
+  fi
   . "$NVM_DIR/nvm.sh"
+  fallback_path="${starting_path:-$PATH}"
   if nvm use --silent 26.15.1 >/dev/null 2>&1 && provision_pnpm; then
     pnpm_ready=true
   elif ! nvm use --silent 24 >/dev/null 2>&1; then
-    export PATH="$starting_path"
+    export PATH="$fallback_path"
   fi
 fi
 
