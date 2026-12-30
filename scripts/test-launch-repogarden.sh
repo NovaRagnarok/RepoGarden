@@ -7,10 +7,11 @@ mkdir -p "$fixture"/{scripts,node_modules,24,26,bin}
 cp "$(dirname "$0")/launch-repogarden.sh" "$fixture/scripts/"
 ln -s "$(command -v dirname)" "$fixture/bin/dirname"
 cat > "$fixture/nvm.sh" <<'NVM'
-if [[ -d "$NVM_DIR/default" ]]; then
+if [[ -d "$NVM_DIR/default" && ! -e "$NVM_DIR/active" ]]; then
   export PATH="$NVM_DIR/default:$PATH"
 fi
 nvm() {
+  if [[ "$3" == default && ! -d "$NVM_DIR/default" ]]; then return 1; fi
   if [[ "$3" == 26.15.1 && -e "$NVM_DIR/no-26" ]]; then return 1; fi
   if [[ "$3" == 24 && -e "$NVM_DIR/no-24" ]]; then return 1; fi
   export VERSION="${3%%.*}"
@@ -48,6 +49,10 @@ cp "$fixture/default/pnpm" "$fixture/bin/pnpm"
 printf '%s\n' '#!/bin/sh' 'echo 22' > "$fixture/bin/node"
 chmod +x "$fixture/bin/node"
 [[ "$(launch)" == "25 dev" ]]
+# Sourcing nvm can keep an active 22. Only "nvm use default" selects 25.
+touch "$fixture/active"
+[[ "$(launch)" == "25 dev" ]]
+rm "$fixture/active"
 printf '%s\n' '#!/bin/sh' 'echo 27' > "$fixture/bin/node"
 [[ "$(launch)" == "27 dev" ]]
 cp "$fixture/26/pnpm" "$fixture/bin/pnpm"

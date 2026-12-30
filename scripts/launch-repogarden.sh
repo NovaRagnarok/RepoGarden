@@ -46,6 +46,9 @@ select_runtime() {
       if try_runtime; then return 0; fi
     fi
     export PATH="$initialized"
+    if try_runtime; then return 0; fi
+    # Sourcing nvm can preserve an active version instead of loading its default.
+    nvm use --silent default >/dev/null 2>&1 || return 1
   fi
   try_runtime
 }
